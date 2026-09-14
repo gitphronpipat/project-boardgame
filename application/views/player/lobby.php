@@ -160,6 +160,64 @@
             opacity: 0.5;
             cursor: not-allowed;
         }
+
+        /* Mobile & Tablet Responsive Layout */
+        @media (max-width: 991px) {
+            .lobby-main-container {
+                margin: 1.5rem auto;
+                padding: 0 1rem;
+                width: 100%;
+                max-width: 100%;
+                box-sizing: border-box;
+            }
+            .lobby-card {
+                padding: 2rem 1.5rem;
+            }
+        }
+
+        @media (max-width: 576px) {
+            .lobby-main-container {
+                margin: 0.8rem auto;
+                padding: 0 0.5rem;
+                width: 100%;
+                max-width: 100%;
+                box-sizing: border-box;
+            }
+            .lobby-card {
+                padding: 1.4rem 0.9rem;
+                border-radius: 16px;
+            }
+            .lobby-icon {
+                font-size: 2.8rem;
+                margin-bottom: 0.5rem;
+            }
+            .lobby-title {
+                font-size: 1.4rem;
+            }
+            .lobby-desc {
+                font-size: 0.88rem;
+                margin-bottom: 1.2rem;
+            }
+            .lobby-status {
+                padding: 0.9rem 0.6rem;
+                margin-bottom: 1.2rem;
+            }
+            .player-slot {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 6px;
+                padding: 0.5rem 0.2rem;
+            }
+            .player-slot .player-stats-badges {
+                align-self: flex-end;
+            }
+            .btn-invite, .btn-start {
+                padding: 8px 18px;
+                font-size: 0.88rem;
+                width: 100%;
+                margin: 0.3rem 0;
+            }
+        }
     </style>
 
     <title><?= $title ?></title>
@@ -168,19 +226,19 @@
 
 <!-- Unified Dynamic Navbar -->
 <?php $this->load->view('player/components/navbar', [
-    'nav_mode'   => 'lobby',
-    'game'       => $game,
-    'game_key'   => $game_key,
-    'room_id'    => $room_id,
+    'nav_mode' => 'lobby',
+    'game' => $game,
+    'game_key' => $game_key,
+    'room_id' => $room_id,
     'user_stats' => isset($user_stats) ? $user_stats : null,
 ]); ?>
 
 <!-- Notify -->
 <?php
-$result  = $this->session->flashdata('result');
+$result = $this->session->flashdata('result');
 $message = $this->session->flashdata('message');
-$titles_map  = ['true' => 'สำเร็จ', 'false' => 'ไม่สำเร็จ', 'duplicate' => 'ไม่สำเร็จ'];
-$icons   = ['true' => 'success', 'false' => 'error', 'duplicate' => 'warning'];
+$titles_map = ['true' => 'สำเร็จ', 'false' => 'ไม่สำเร็จ', 'duplicate' => 'ไม่สำเร็จ'];
+$icons = ['true' => 'success', 'false' => 'error', 'duplicate' => 'warning'];
 ?>
 <?php if ($result && isset($icons[$result])): ?>
 <script>
@@ -207,8 +265,8 @@ $has_pregame = file_exists(APPPATH . 'views/' . $pregame_view . '.php');
         <div class="col-12 col-lg-3 col-xl-3">
             <?php $this->load->view($pregame_view, [
                 'game_key' => $game_key,
-                'game'     => $game,
-                'room_id'  => $room_id,
+                'game' => $game,
+                'room_id' => $room_id,
             ]); ?>
         </div>
         <!-- ตรงกลาง: ห้องล็อบบี้และรายชื่อผู้เล่น -->
@@ -226,8 +284,8 @@ $has_pregame = file_exists(APPPATH . 'views/' . $pregame_view . '.php');
                     <?php
                     $players_raw = preg_replace('/[^0-9\-]/', '', $game['players']);
                     $player_parts = explode('-', $players_raw);
-                    $min_players = (isset($player_parts[0]) && is_numeric($player_parts[0])) ? (int)$player_parts[0] : 2;
-                    $max_players = (isset($player_parts[1]) && is_numeric($player_parts[1])) ? (int)$player_parts[1] : $min_players;
+                    $min_players = (isset($player_parts[0]) && is_numeric($player_parts[0])) ? (int) $player_parts[0] : 2;
+                    $max_players = (isset($player_parts[1]) && is_numeric($player_parts[1])) ? (int) $player_parts[1] : $min_players;
                     if ($game_key === 'minesweeper') {
                         $min_players = 1;
                         $max_players = 4;
@@ -245,10 +303,10 @@ $has_pregame = file_exists(APPPATH . 'views/' . $pregame_view . '.php');
                             </div>
                             <div class="player-stats-badges">
                                 <span class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-25 px-2 py-1" style="font-size: 0.8rem; border-radius: 8px;" title="จำนวนครั้งที่ชนะในเกมนี้">
-                                    <i class="fas fa-trophy text-warning me-1"></i>ชนะ: <strong><?= isset($user_stats['wins']) ? (int)$user_stats['wins'] : 0 ?></strong>
+                                    <i class="fas fa-trophy text-warning me-1"></i>ชนะ: <strong><?= isset($user_stats['wins']) ? (int) $user_stats['wins'] : 0 ?></strong>
                                 </span>
                                 <span class="badge bg-primary bg-opacity-25 text-info border border-info border-opacity-25 px-2 py-1" style="font-size: 0.8rem; border-radius: 8px;" title="จำนวนครั้งที่เล่นทั้งหมดในเกมนี้">
-                                    <i class="fas fa-gamepad text-primary me-1"></i>เล่น: <strong><?= isset($user_stats['played']) ? (int)$user_stats['played'] : 0 ?></strong>
+                                    <i class="fas fa-gamepad text-primary me-1"></i>เล่น: <strong><?= isset($user_stats['played']) ? (int) $user_stats['played'] : 0 ?></strong>
                                 </span>
                             </div>
                         </div>
@@ -256,7 +314,7 @@ $has_pregame = file_exists(APPPATH . 'views/' . $pregame_view . '.php');
                         <div class="player-slot empty">
                             <div class="d-flex align-items-center gap-2">
                                 <div class="avatar"><i class="fas fa-user-plus"></i></div>
-                                <span class="name"><?= ($min_players <= 1) ? 'รอเพื่อนร่วมทีม (ไม่บังคับ)...' : 'รอผู้เล่น...' ?></span>
+                                <span class="name"><?= ($min_players <= 1) ? 'รอเพื่อนร่วมทีมเพิ่ม... (2/' . $max_players . ')' : 'รอผู้เล่นเข้าร่วม... (2/' . $max_players . ')' ?></span>
                             </div>
                         </div>
                         <?php endif; ?>
@@ -283,7 +341,7 @@ $has_pregame = file_exists(APPPATH . 'views/' . $pregame_view . '.php');
         <div class="col-12 <?= $has_pregame ? 'col-lg-4 col-xl-4' : 'col-lg-5 col-xl-5' ?>">
             <?php $this->load->view('game_rules', [
                 'game_key' => $game_key,
-                'game'     => $game,
+                'game' => $game,
             ]); ?>
         </div>
     </div>
@@ -325,8 +383,8 @@ $has_pregame = file_exists(APPPATH . 'views/' . $pregame_view . '.php');
     window.CURRENT_GAME_NAME = '<?= $game['name'] ?>';
     window.CURRENT_ROOM_ID = '<?= $room_id ?>';
     window.CURRENT_USER = '<?= $this->session->userdata('username') ?>';
-    window.MIN_PLAYERS = <?= (int)$min_players ?>;
-    window.MAX_PLAYERS = <?= (int)$max_players ?>;
+    window.MIN_PLAYERS = <?= (int) $min_players ?>;
+    window.MAX_PLAYERS = <?= (int) $max_players ?>;
     var CURRENT_GAME_KEY = window.CURRENT_GAME_KEY;
     var CURRENT_GAME_NAME = window.CURRENT_GAME_NAME;
     var CURRENT_ROOM_ID = window.CURRENT_ROOM_ID;
@@ -388,15 +446,27 @@ $has_pregame = file_exists(APPPATH . 'views/' . $pregame_view . '.php');
                 </div>`;
             });
 
-            // ถ้ามีผู้เล่นยังไม่เต็ม max_players ให้ขึ้นช่องว่าง
+            // แสดงเฉพาะผู้เล่นจริง + ช่องว่างถัดไปเพียง 1 ช่อง (ไม่แสดงยาวเป็น 10 ช่องให้เกะกะ)
             let maxSlots = window.MAX_PLAYERS || 2;
             let minReq = window.MIN_PLAYERS || 2;
-            for (let i = players.length; i < maxSlots; i++) {
+            if (players.length < maxSlots) {
+                let nextSlotIndex = players.length + 1;
+                let slotLabel = (players.length >= minReq) 
+                    ? `รอเพื่อนร่วมทีมเพิ่ม... (${nextSlotIndex}/${maxSlots})` 
+                    : `รอผู้เล่นเข้าร่วม... (${nextSlotIndex}/${maxSlots})`;
                 slotsHtml += `
                 <div class="player-slot empty">
                     <div class="d-flex align-items-center gap-2">
                         <div class="avatar"><i class="fas fa-user-plus"></i></div>
-                        <span class="name">${(i >= minReq) ? 'รอเพื่อนร่วมทีม (ไม่บังคับ)...' : 'รอผู้เล่น...'}</span>
+                        <span class="name">${slotLabel}</span>
+                    </div>
+                </div>`;
+            } else {
+                // ถ้าคนครบ max_players แล้ว ให้ขึ้นบอกว่าห้องเต็ม
+                slotsHtml += `
+                <div class="player-slot room-full-slot" style="background: rgba(239, 68, 68, 0.12); border: 1px dashed rgba(239, 68, 68, 0.35); border-radius: 12px; margin-top: 6px; padding: 0.65rem;">
+                    <div class="d-flex align-items-center justify-content-center gap-2 w-100 text-danger fw-bold" style="font-size: 0.88rem;">
+                        <i class="fas fa-lock"></i> ห้องเต็มแล้ว (ครบ ${maxSlots}/${maxSlots} คน)
                     </div>
                 </div>`;
             }

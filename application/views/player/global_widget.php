@@ -309,26 +309,6 @@
         </div>
     </div>
 </div>
-
-<!-- Modal: กล่องข้อความและการแจ้งเตือนคำเชิญเล่นเกม -->
-<div class="modal fade modal-dark" id="invitationsModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title"><i class="fas fa-bell me-2 text-warning"></i>คำเชิญเล่นเกม & การแจ้งเตือน</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body">
-                <div id="invitations-list-container">
-                    <div class="text-center py-4 text-muted">
-                        <i class="fas fa-envelope-open me-2"></i>ไม่มีคำเชิญใหม่ในขณะนี้
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
 <!-- Modal: แชทสนทนากับเพื่อน -->
 <div class="modal fade modal-dark" id="chatBoxModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -547,23 +527,12 @@
 
     let alertedInviteIds = {};
 
-    // 3. ตรวจสอบคำเชิญเล่นเกมที่ส่งมาหาเรา (เรียงลำดับใหม่ล่าสุดอยู่บนสุด)
+    // 3. ตรวจสอบคำเชิญเล่นเกมที่ส่งมาหาเรา (แจ้งเตือนผ่าน Noti Pop-up แบบเรียลไทม์)
     function fetchInvitations() {
         $.get(BASE_URL + 'player/get_invitations', function(invites) {
-            if (!invites || invites.length === 0) {
-                $('#navbar-invite-badge').hide();
-                $('#invitations-list-container').html('<div class="text-center py-4 text-muted"><i class="fas fa-envelope-open me-2"></i>ไม่มีคำเชิญใหม่ในขณะนี้</div>');
-                return;
-            }
+            if (!invites || invites.length === 0) return;
 
-            // จัดเรียงคำเชิญ: ล่าสุดอยู่บนสุดเสมอ (Newest First)
-            invites.sort(function(a, b) {
-                return (b.time || 0) - (a.time || 0);
-            });
-
-            $('#navbar-invite-badge').text(invites.length).show();
-
-            // ตรวจสอบคำเชิญใหม่เพื่อแสดง iziToast แจ้งเตือนเด้งขึ้นมา
+            // ตรวจสอบคำเชิญใหม่เพื่อแสดง iziToast แจ้งเตือนเด้งขึ้นมาพร้อมปุ่มตอบรับ/ปฏิเสธ
             invites.forEach(function(inv) {
                 if (!alertedInviteIds[inv.id]) {
                     alertedInviteIds[inv.id] = true;
@@ -595,31 +564,6 @@
                     }
                 }
             });
-
-            let html = '';
-            invites.forEach(function(inv) {
-                html += `
-                <div class="invite-card">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <div>
-                            <strong class="text-white"><i class="fas fa-gamepad text-primary me-1"></i>${escapeHtml(inv.from)}</strong> 
-                            <span>ชวนคุณเข้าเล่น</span> 
-                            <span class="badge bg-primary">${escapeHtml(inv.game_name || inv.game_key)}</span>
-                        </div>
-                        <span class="text-muted small">${getTimeAgo(inv.time)}</span>
-                    </div>
-                    <div class="d-flex gap-2 mt-3">
-                        <button class="btn btn-success btn-sm w-50" onclick="respondInvite('${escapeHtml(inv.id)}', 'accept')">
-                            <i class="fas fa-check me-1"></i>ตอบรับ & เข้าเล่น
-                        </button>
-                        <button class="btn btn-outline-danger btn-sm w-50" onclick="respondInvite('${escapeHtml(inv.id)}', 'decline')">
-                            <i class="fas fa-times me-1"></i>ปฏิเสธ
-                        </button>
-                    </div>
-                </div>`;
-            });
-
-            $('#invitations-list-container').html(html);
         }, 'json');
     }
 

@@ -82,43 +82,54 @@
             background: linear-gradient(135deg, rgba(220, 38, 38, 0.95), rgba(185, 28, 28, 0.95)) !important;
         }
 
-        body {
+        html, body {
             font-family: 'Sarabun', sans-serif;
             background: radial-gradient(circle at center, #1b2838 0%, #0d131a 100%);
             min-height: 100vh;
+            min-height: 100dvh;
             color: #e2e8f0;
             display: flex;
             flex-direction: column;
             overflow-x: hidden;
+            width: 100%;
+            max-width: 100vw;
+            box-sizing: border-box;
             user-select: none;
         }
 
         /* Header Navbar */
         .game-header {
-            background: rgba(15, 23, 42, 0.85);
-            backdrop-filter: blur(12px);
+            background: rgba(15, 23, 42, 0.92);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
             border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-            padding: 10px 20px;
+            padding: 0.65rem 1.25rem;
             display: flex;
             justify-content: space-between;
             align-items: center;
             z-index: 100;
+            width: 100%;
+            max-width: 100vw;
+            box-sizing: border-box;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
         }
 
         .game-brand {
             display: flex;
             align-items: center;
-            gap: 12px;
+            gap: 8px;
+            min-width: 0;
         }
 
         .uno-badge-logo {
             font-family: 'Fredoka One', cursive;
-            font-size: 1.8rem;
+            font-size: 1.6rem;
             color: #ff0037;
             text-shadow: 2px 2px 0 #ffd700, -2px -2px 0 #0051ff, 2px -2px 0 #00bf63;
             letter-spacing: 1px;
             transform: rotate(-5deg);
             display: inline-block;
+            flex-shrink: 0;
         }
 
         /* Direction Pill */
@@ -126,11 +137,12 @@
             background: rgba(255, 255, 255, 0.08);
             border: 1px solid rgba(255, 255, 255, 0.15);
             border-radius: 30px;
-            padding: 5px 14px;
-            font-size: 0.85rem;
+            padding: 4px 12px;
+            font-size: 0.82rem;
             display: flex;
             align-items: center;
-            gap: 8px;
+            gap: 6px;
+            white-space: nowrap;
         }
 
         .dir-icon {
@@ -515,65 +527,109 @@
 
         .cards-flex .uno-card {
             margin-left: -18px;
+            background-clip: padding-box;
+            transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, filter 0.2s ease !important;
+            will-change: transform;
         }
 
         .cards-flex .uno-card:first-child {
             margin-left: 0;
         }
 
+        /* เมื่อเอาเมาส์ชี้/ลากผ่าน (Hover): เด้งลอยขึ้นมาเด่นชัดเหนือใบอื่นทุกใบ */
         .cards-flex .uno-card:hover {
-            transform: translateY(-24px) scale(1.12);
-            z-index: 20;
-            box-shadow: 0 15px 30px rgba(0, 0, 0, 0.9);
+            transform: translateY(-28px) scale(1.14) !important;
+            z-index: 50 !important;
+            box-shadow: 0 16px 35px rgba(0, 0, 0, 0.95), 0 0 15px rgba(255, 255, 255, 0.2) !important;
+            animation: none !important; /* ปิด keyframe ขณะ hover เพื่อให้เด้งนิ่งและลอยเต็มที่ */
         }
 
+        .cards-flex .uno-card.playable:hover {
+            box-shadow: 0 16px 35px rgba(0, 0, 0, 0.95), 0 0 25px rgba(255, 215, 0, 0.95) !important;
+        }
+
+        .cards-flex .uno-card.unplayable:hover {
+            filter: brightness(0.85) saturate(0.95) !important; /* สว่างขึ้นเล็กน้อยเมื่อชี้ดู */
+            cursor: not-allowed;
+        }
+
+        /* การ์ดที่ลงได้ (Playable): เรืองแสงสีทองและลอยขึ้นมารอ */
         .uno-card.playable {
-            border-color: #ffd700;
+            border-color: #ffd700 !important;
             cursor: pointer;
-            animation: cardGlow 1.8s infinite alternate;
+            z-index: 5;
+            animation: cardGlow 1.6s infinite alternate ease-in-out;
         }
 
         @keyframes cardGlow {
-            from { box-shadow: 0 0 10px rgba(255, 215, 0, 0.5); }
-            to { box-shadow: 0 0 22px rgba(255, 215, 0, 0.9); }
+            from {
+                box-shadow: 0 0 6px rgba(255, 215, 0, 0.6), inset 0 0 4px rgba(255, 215, 0, 0.4);
+                transform: translateY(-4px);
+            }
+            to {
+                box-shadow: 0 0 16px rgba(255, 215, 0, 0.95), inset 0 0 8px rgba(255, 215, 0, 0.6);
+                transform: translateY(-10px);
+            }
         }
 
+        /* การ์ดที่ยังลงไม่ได้ (Unplayable): ทึบแสง 100% ไม่โปร่งใส ไม่ทะลุ แต่ยังสามารถชี้ดูเพื่ออ่านค่าได้ */
         .uno-card.unplayable {
-            opacity: 0.65;
-            filter: grayscale(20%);
-            cursor: not-allowed;
+            opacity: 1 !important;
+            filter: brightness(0.62) saturate(0.85);
+            z-index: 1;
         }
 
         /* Buttons & Actions */
         .btn-uno-action {
             font-weight: 700;
-            border-radius: 12px;
+            border-radius: 14px;
             padding: 8px 18px;
             display: inline-flex;
             align-items: center;
             gap: 8px;
-            transition: all 0.2s ease;
+            transition: all 0.25s ease;
         }
 
         .btn-call-uno {
             background: linear-gradient(135deg, #ef4444, #b91c1c);
             color: #fff;
             border: 2px solid #f87171;
-            box-shadow: 0 0 15px rgba(239, 68, 68, 0.5);
-            font-size: 1rem;
-            animation: bounceUno 2s infinite;
+            box-shadow: 0 4px 15px rgba(239, 68, 68, 0.4);
+            font-size: 0.95rem;
+            text-align: left;
+            position: relative;
+            cursor: pointer;
         }
 
-        .btn-call-uno:hover {
+        .btn-call-uno:hover:not(:disabled) {
             background: linear-gradient(135deg, #dc2626, #991b1b);
             color: #fff;
-            transform: scale(1.05);
+            transform: scale(1.03);
+            box-shadow: 0 6px 20px rgba(239, 68, 68, 0.6);
         }
 
-        @keyframes bounceUno {
-            0%, 20%, 50%, 80%, 100% { transform: translateY(0); }
-            40% { transform: translateY(-8px); }
-            60% { transform: translateY(-4px); }
+        .btn-call-uno:disabled {
+            opacity: 0.55;
+            filter: grayscale(40%);
+            cursor: not-allowed;
+            transform: none !important;
+            box-shadow: none !important;
+            border-color: rgba(255, 255, 255, 0.2);
+        }
+
+        .btn-call-uno.urgent-pulse {
+            animation: urgentUnoPulse 0.8s infinite alternate !important;
+            border-color: #ffd700 !important;
+            box-shadow: 0 0 25px rgba(239, 68, 68, 0.95), 0 0 15px rgba(255, 215, 0, 0.8) !important;
+        }
+
+        @keyframes urgentUnoPulse {
+            from {
+                transform: scale(1);
+            }
+            to {
+                transform: scale(1.06);
+            }
         }
 
         /* Color Picker Modal Options */
@@ -603,43 +659,139 @@
         .btn-choice-yellow { background: #ffd400; color: #1a1a1a; }
 
         @media (max-width: 768px) {
+            .game-header {
+                padding: 0.5rem 0.75rem;
+            }
+            .uno-badge-logo {
+                font-size: 1.35rem;
+            }
+            .direction-pill {
+                padding: 3px 8px;
+                font-size: 0.76rem;
+            }
+            .piles-container {
+                gap: 20px;
+                margin-bottom: 20px;
+            }
             .uno-card {
-                width: 76px;
-                height: 115px;
+                width: 72px;
+                height: 108px;
             }
             .card-center-oval {
-                width: 60px;
-                height: 85px;
+                width: 56px;
+                height: 78px;
             }
             .card-center-text {
-                font-size: 1.6rem;
+                font-size: 1.45rem;
+            }
+            .players-bar-wrapper {
+                padding: 6px 10px;
+            }
+            .player-badge-card {
+                padding: 4px 8px;
+                gap: 6px;
+            }
+            .p-avatar {
+                width: 28px;
+                height: 28px;
+                font-size: 0.8rem;
+            }
+            .p-name {
+                max-width: 65px;
+                font-size: 0.78rem;
+            }
+            .player-hand-container {
+                padding: 8px 10px 14px;
+            }
+            .cards-flex .uno-card {
+                margin-left: -14px;
+            }
+            .cards-flex .uno-card:hover {
+                transform: translateY(-18px) scale(1.1) !important;
+                z-index: 50 !important;
+                animation: none !important;
             }
             .big-popup {
                 min-width: 90vw !important;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .game-header {
+                padding: 0.4rem 0.5rem;
+            }
+            .uno-badge-logo {
+                font-size: 1.2rem;
+            }
+            .piles-container {
+                gap: 12px;
+                margin-bottom: 14px;
+            }
+            .uno-card {
+                width: 62px;
+                height: 94px;
+                border-width: 3px;
+                border-radius: 9px;
+            }
+            .card-center-oval {
+                width: 48px;
+                height: 68px;
+            }
+            .card-center-text {
+                font-size: 1.25rem;
+            }
+            .card-corner {
+                font-size: 0.78rem;
+            }
+            .active-color-indicator {
+                font-size: 0.72rem;
+                padding: 2px 8px;
+                top: -20px;
+            }
+            .draw-pile-box .pile-count-badge {
+                font-size: 0.7rem;
+                padding: 1px 6px;
+            }
+            .btn-uno-action {
+                padding: 6px 12px;
+                font-size: 0.85rem;
+            }
+            .btn-call-uno {
+                padding: 6px 10px;
+            }
+            .btn-call-uno .fs-6 {
+                font-size: 0.82rem !important;
+            }
+            #uno-btn-hint {
+                font-size: 0.65rem !important;
+            }
+            .hand-controls-bar {
+                flex-wrap: wrap;
+                gap: 8px;
             }
         }
     </style>
 </head>
 <body>
 
-    <!-- Header Navigation -->
+    <!-- Header Navigation (Responsive for Mobile & All Devices) -->
     <header class="game-header">
         <div class="game-brand">
             <span class="uno-badge-logo">UNO!</span>
             <span class="badge bg-secondary bg-opacity-50 text-light px-2 py-1 rounded-pill small">
-                ห้อง: <strong id="header-room-id"><?= htmlspecialchars($room_id) ?></strong>
+                <span class="d-none d-sm-inline">ห้อง: </span><strong id="header-room-id"><?= htmlspecialchars($room_id) ?></strong>
             </span>
         </div>
 
-        <div class="d-flex align-items-center gap-3">
+        <div class="d-flex align-items-center gap-1 gap-sm-2">
             <!-- ทิศทางการเล่น -->
             <div class="direction-pill" id="direction-indicator" title="ทิศทางการเล่น">
                 <i class="fas fa-sync-alt dir-icon dir-clockwise" id="direction-icon"></i>
-                <span id="direction-text">ตามเข็มนาฬิกา</span>
+                <span id="direction-text" class="d-none d-sm-inline">ตามเข็มนาฬิกา</span>
             </div>
 
             <!-- สถิติผู้เล่น -->
-            <div class="d-none d-md-flex align-items-center gap-2">
+            <div class="d-none d-lg-flex align-items-center gap-2">
                 <span class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-25 px-2 py-1">
                     <i class="fas fa-trophy text-warning me-1"></i>ชนะ: <strong id="stat-wins"><?= $user_stats['wins'] ?></strong>
                 </span>
@@ -649,11 +801,11 @@
             </div>
 
             <!-- กติกา & ออกจากห้อง -->
-            <button class="btn btn-sm btn-outline-light rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#unoRulesModal">
-                <i class="fas fa-book-open me-1"></i>กติกา
+            <button class="btn btn-sm btn-outline-light rounded-pill px-2 px-sm-3" data-bs-toggle="modal" data-bs-target="#unoRulesModal" title="กติกาการเล่น">
+                <i class="fas fa-book-open"></i><span class="d-none d-sm-inline ms-1">กติกา</span>
             </button>
-            <button class="btn btn-sm btn-danger rounded-pill px-3" onclick="confirmLeaveGame()">
-                <i class="fas fa-door-open me-1"></i>ออก
+            <button class="btn btn-sm btn-danger rounded-pill px-2 px-sm-3" onclick="confirmLeaveGame()" title="ออกจากเกม">
+                <i class="fas fa-door-open"></i><span class="d-none d-sm-inline ms-1">ออก</span>
             </button>
         </div>
     </header>
@@ -729,9 +881,19 @@
             </div>
 
             <div class="d-flex align-items-center gap-2">
-                <!-- ปุ่มพูด UNO! -->
-                <button class="btn btn-call-uno btn-uno-action" id="btn-call-uno" onclick="callUno()">
-                    <i class="fas fa-bullhorn me-1"></i>พูดว่า "UNO!"
+                <!-- ปุ่มพูด UNO! พร้อมข้อความระบุเงื่อนไขและเวลานับถอยหลัง 5 วิ -->
+                <button class="btn btn-call-uno btn-uno-action" id="btn-call-uno" onclick="callUno()" disabled title="กดเมื่อการ์ดในมือเหลือ 1 ใบ ภายใน 5 วิ">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="fas fa-bullhorn fs-5 text-warning" id="btn-uno-icon"></i>
+                        <div class="text-start lh-sm">
+                            <div class="fw-bold fs-6">
+                                พูดว่า "UNO!" <span id="uno-countdown-badge" class="badge bg-warning text-dark ms-1 d-none" style="font-size: 0.75rem; font-weight: 800;">5s</span>
+                            </div>
+                            <small class="text-light opacity-75 d-block" id="uno-btn-hint" style="font-size: 0.72rem; font-weight: 500;">
+                                กดเมื่อการ์ดในมือเหลือ 1 ใบ ภายใน 5 วิ
+                            </small>
+                        </div>
+                    </div>
                 </button>
             </div>
         </div>
@@ -848,7 +1010,7 @@
                     </ul>
 
                     <h6><strong>5. กฎ "UNO!"</strong></h6>
-                    <p class="text-secondary">เมื่อคุณลงการ์ดจนเหลือการ์ดในมือเพียง <strong>1 ใบ</strong> คุณต้องกดปุ่ม <strong>พูดว่า "UNO!"</strong> หากลืมพูดและมีผู้เล่นคนอื่นกดจับได้ก่อนเริ่มตาถัดไป คุณจะถูกลงโทษจั่ว 2 ใบ!</p>
+                    <p class="text-secondary">เมื่อคุณมีหรือลงการ์ดจนเหลือในมือเพียง <strong>1 ใบ</strong> คุณต้องกดปุ่ม <strong>พูดว่า "UNO!" ภายใน 5 วินาที</strong> หากไม่กดภายในเวลาที่กำหนด ระบบจะลงโทษให้คุณ<strong>จั่วการ์ดขึ้นมือ 1 ใบ</strong>ทันที!</p>
                 </div>
             </div>
         </div>
@@ -919,6 +1081,11 @@
         let closedFailCount = 0;
         let isSubmitting = false;
         let hasShownGameOver = false;
+
+        // ระบบจับเวลา 5 วินาที สำหรับการพูด UNO
+        let unoCountdownTimer = null;
+        let unoRemainingSeconds = 5;
+        let isUnoTimerActive = false;
 
         // เริ่มต้น Polling ซิงค์สถานะเกมทุก 1.5 วินาที
         $(document).ready(function() {
@@ -1001,14 +1168,113 @@
                 $('#btn-pass-turn').hide();
             }
 
-            // 9. ตรวจสอบการจบเกม
+            // 9. อัปเดตสถานะปุ่ม UNO และระบบนับถอยหลัง 5 วินาที
+            handleUnoButtonState(state);
+
+            // 10. ตรวจสอบการจบเกม
             if (state.status === 'finished' && !hasShownGameOver) {
                 hasShownGameOver = true;
+                stopUnoCountdown();
                 showGameOver(state);
             } else if (state.status === 'playing') {
                 hasShownGameOver = false;
                 $('#gameOverModal').modal('hide');
             }
+        }
+
+        // จัดการสถานะปุ่ม UNO และการนับถอยหลัง 5 วินาที
+        function handleUnoButtonState(state) {
+            const myHandCount = (state.my_hand && Array.isArray(state.my_hand)) ? state.my_hand.length : 0;
+            const myInfo = (state.players || []).find(p => p.username === MY_USERNAME);
+            const hasCalledUno = myInfo ? myInfo.called_uno : false;
+
+            const $btn = $('#btn-call-uno');
+            const $countdownBadge = $('#uno-countdown-badge');
+            const $hint = $('#uno-btn-hint');
+
+            // กรณีเกมจบแล้ว หรือไม่ใช่สถานะเล่น
+            if (state.status !== 'playing') {
+                stopUnoCountdown();
+                $btn.prop('disabled', true).removeClass('urgent-pulse');
+                $countdownBadge.addClass('d-none');
+                $hint.text('กดเมื่อการ์ดในมือเหลือ 1 ใบ ภายใน 5 วิ');
+                return;
+            }
+
+            // หากผู้เล่นเหลือการ์ด 1 ใบในมือ
+            if (myHandCount === 1) {
+                if (hasCalledUno) {
+                    // ตะโกน UNO สำเร็จแล้ว
+                    stopUnoCountdown();
+                    $btn.prop('disabled', true).removeClass('urgent-pulse');
+                    $countdownBadge.removeClass('d-none bg-warning text-dark').addClass('bg-success text-white').text('พูดแล้ว!');
+                    $hint.text('คุณพูด UNO เรียบร้อยแล้ว');
+                } else {
+                    // ยังไม่ได้พูด UNO -> เปิดปุ่มให้กด และเริ่มนับถอยหลัง 5 วินาทีทันที
+                    $btn.prop('disabled', false).addClass('urgent-pulse');
+                    $countdownBadge.removeClass('d-none bg-success text-white').addClass('bg-warning text-dark');
+                    if (!isUnoTimerActive) {
+                        startUnoCountdown();
+                    }
+                }
+            } else {
+                // มีการ์ดมากกว่า 1 ใบ หรือไม่มีการ์ด -> ปิดปุ่มและยกเลิกตัวนับเวลา
+                stopUnoCountdown();
+                $btn.prop('disabled', true).removeClass('urgent-pulse');
+                $countdownBadge.addClass('d-none');
+                $hint.text('กดเมื่อการ์ดในมือเหลือ 1 ใบ ภายใน 5 วิ');
+            }
+        }
+
+        // เริ่มนับถอยหลัง 5 วินาที เมื่อเหลือ 1 ใบในมือ
+        function startUnoCountdown() {
+            stopUnoCountdown();
+            isUnoTimerActive = true;
+            unoRemainingSeconds = 5;
+
+            $('#uno-countdown-badge').text(unoRemainingSeconds + 's');
+            $('#uno-btn-hint').html('<strong class="text-warning">รีบกดเลย! เหลือเวลา ' + unoRemainingSeconds + ' วินาที</strong>');
+
+            unoCountdownTimer = setInterval(function() {
+                unoRemainingSeconds--;
+                if (unoRemainingSeconds > 0) {
+                    $('#uno-countdown-badge').text(unoRemainingSeconds + 's');
+                    $('#uno-btn-hint').html('<strong class="text-warning">รีบกดเลย! เหลือเวลา ' + unoRemainingSeconds + ' วินาที</strong>');
+                } else {
+                    // หมดเวลา 5 วินาทีแล้วยังไม่ได้กด -> โดนปรับจั่ว 1 ใบ
+                    stopUnoCountdown();
+                    $('#uno-countdown-badge').text('หมดเวลา');
+                    $('#uno-btn-hint').text('หมดเวลา 5 วิ! กำลังรับโทษจั่ว 1 ใบ...');
+                    triggerUnoMissedPenalty();
+                }
+            }, 1000);
+        }
+
+        // หยุดเวลานับถอยหลัง
+        function stopUnoCountdown() {
+            if (unoCountdownTimer) {
+                clearInterval(unoCountdownTimer);
+                unoCountdownTimer = null;
+            }
+            isUnoTimerActive = false;
+        }
+
+        // ส่งคำขอลงโทษเมื่อไม่กด UNO ภายใน 5 วินาที (ปรับจั่วการ์ด 1 ใบ)
+        function triggerUnoMissedPenalty() {
+            $.post(BASE_URL + 'uno/penalty_missed_uno/' + ROOM_ID, function(res) {
+                if (res && res.status === 'ok' && res.penalty) {
+                    AudioFX.defeat();
+                    iziToast.error({
+                        title: '⚠️ โดนทำโทษจั่วการ์ด!',
+                        message: 'คุณไม่ได้กดปุ่ม "พูดว่า UNO" ภายใน 5 วินาที จึงถูกปรับให้จั่วการ์ดขึ้นมือ 1 ใบ',
+                        position: 'center',
+                        timeout: 3500
+                    });
+                    fetchGameState();
+                } else {
+                    fetchGameState();
+                }
+            }, 'json');
         }
 
         // Render แถบผู้เล่นด้านบน (รองรับสูงสุด 12 คน)
@@ -1259,12 +1525,13 @@
 
         // พูด UNO!
         function callUno() {
+            stopUnoCountdown();
             AudioFX.unoShout();
             $.post(BASE_URL + 'uno/call_uno/' + ROOM_ID, function(res) {
                 if (res && res.status === 'ok') {
                     iziToast.success({
                         title: '🔥 UNO!',
-                        message: 'คุณได้พูด UNO เรียบร้อยแล้ว!',
+                        message: 'คุณได้พูด UNO ทันเวลาเรียบร้อยแล้ว!',
                         position: 'topCenter',
                         timeout: 2500
                     });
@@ -1272,10 +1539,11 @@
                 } else {
                     iziToast.info({
                         title: 'แจ้งเตือน',
-                        message: res.message || 'คุณพูด UNO ได้เมื่อมีไพ่เหลือ 1 หรือ 2 ใบเท่านั้น',
+                        message: res.message || 'คุณสามารถกดพูด UNO ได้เมื่อมีไพ่เหลือ 1 ใบในมือเท่านั้น',
                         position: 'topCenter',
                         timeout: 2500
                     });
+                    fetchGameState();
                 }
             }, 'json');
         }

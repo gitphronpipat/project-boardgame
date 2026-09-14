@@ -89,9 +89,12 @@
             font-family: 'Sarabun', sans-serif;
             background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
             min-height: 100vh;
+            min-height: 100dvh;
             color: #e0e0e0;
             display: flex;
             flex-direction: column;
+            overflow-x: hidden;
+            width: 100%;
         }
 
         /* Top Bar */
@@ -105,13 +108,19 @@
             z-index: 1000;
         }
 
-        /* Game Arena */
+        /* Game Arena (Scales fluidly with Navbar) */
         .game-container {
             max-width: 520px;
             width: 100%;
-            margin: 1.5rem auto;
+            margin: 1.2rem auto;
             padding: 0 1rem;
             text-align: center;
+            box-sizing: border-box;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
         }
 
         /* Scoreboard */
@@ -122,18 +131,23 @@
             background: rgba(255, 255, 255, 0.06);
             border: 1px solid rgba(255, 255, 255, 0.1);
             border-radius: 18px;
-            padding: 14px 20px;
-            margin-bottom: 1.5rem;
+            padding: 12px 18px;
+            margin-bottom: 1.2rem;
             box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+            width: 100%;
+            max-width: 440px;
+            box-sizing: border-box;
         }
         .player-card {
             display: flex;
             flex-direction: column;
             align-items: center;
-            padding: 8px 16px;
+            padding: 8px 14px;
             border-radius: 12px;
             transition: all 0.3s;
             position: relative;
+            min-width: 0;
+            flex: 1;
         }
         .player-card.active-turn {
             background: rgba(129, 140, 248, 0.2);
@@ -142,73 +156,94 @@
         }
         .player-card .symbol-badge {
             font-family: 'Fredoka One', cursive;
-            font-size: 28px;
+            font-size: clamp(24px, 6vw, 30px);
             line-height: 1;
         }
         .player-card.player-x .symbol-badge { color: #818cf8; text-shadow: 0 0 12px rgba(129, 140, 248, 0.8); }
         .player-card.player-o .symbol-badge { color: #38bdf8; text-shadow: 0 0 12px rgba(56, 189, 248, 0.8); }
         .player-name {
             font-weight: 600;
-            font-size: 14px;
+            font-size: clamp(12px, 3.5vw, 14px);
             margin-top: 4px;
-            max-width: 110px;
+            max-width: 100px;
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
         }
         .player-score {
-            font-size: 20px;
+            font-size: clamp(17px, 4.5vw, 22px);
             font-weight: 700;
             color: #fff;
         }
         .vs-badge {
-            font-size: 16px;
+            font-size: clamp(13px, 3.5vw, 16px);
             font-weight: 700;
             color: rgba(255, 255, 255, 0.4);
             letter-spacing: 1px;
+            padding: 0 6px;
+            flex-shrink: 0;
         }
 
         /* Status Banner */
         .status-banner {
-            font-size: 15px;
+            font-size: clamp(13px, 3.6vw, 15px);
             font-weight: 500;
             padding: 8px 16px;
             border-radius: 12px;
             background: rgba(255, 255, 255, 0.05);
-            margin-bottom: 1.2rem;
+            margin-bottom: 1.1rem;
             display: inline-block;
+            max-width: 100%;
+            word-break: break-word;
         }
 
-        /* 3x3 Board */
+        /* 3x3 Board - Full responsive scaling matching Navbar */
         .xo-board {
             display: grid;
             grid-template-columns: repeat(3, 1fr);
-            gap: 12px;
+            grid-template-rows: repeat(3, 1fr);
+            gap: clamp(8px, 2.5vw, 14px);
             background: rgba(255, 255, 255, 0.04);
-            padding: 16px;
-            border-radius: 24px;
+            padding: clamp(10px, 3vw, 16px);
+            border-radius: clamp(16px, 4vw, 24px);
             border: 1px solid rgba(255, 255, 255, 0.1);
             box-shadow: 0 16px 36px rgba(0, 0, 0, 0.4);
             aspect-ratio: 1 / 1;
-            margin-bottom: 1.5rem;
+            width: 100%;
+            max-width: min(88vw, 390px);
+            margin: 0 auto 1.3rem auto;
+            box-sizing: border-box;
         }
         .xo-cell {
+            aspect-ratio: 1 / 1;
+            width: 100%;
+            height: 100%;
+            min-height: 0;
+            min-width: 0;
+            line-height: 1;
+            overflow: hidden;
             background: rgba(255, 255, 255, 0.06);
             border: 1px solid rgba(255, 255, 255, 0.08);
-            border-radius: 16px;
+            border-radius: clamp(10px, 2.8vw, 16px);
             display: flex;
             align-items: center;
             justify-content: center;
             font-family: 'Fredoka One', cursive;
-            font-size: 3.5rem;
+            font-size: clamp(2rem, 9.5vw, 3.4rem);
             cursor: pointer;
             user-select: none;
             transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
         }
         .xo-cell:hover:not(.occupied) {
             background: rgba(129, 140, 248, 0.15);
             border-color: rgba(129, 140, 248, 0.4);
             transform: scale(0.97);
+        }
+        .xo-cell:active:not(.occupied) {
+            transform: scale(0.92);
+            background: rgba(129, 140, 248, 0.25);
         }
         .xo-cell.cell-x {
             color: #818cf8;
@@ -228,34 +263,72 @@
         .game-controls {
             display: flex;
             justify-content: center;
-            gap: 12px;
+            gap: 10px;
+            width: 100%;
+            max-width: 440px;
         }
         .btn-rematch {
             background: linear-gradient(135deg, #6366f1 0%, #818cf8 100%);
             border: none;
             color: #fff;
-            padding: 10px 24px;
+            padding: 9px 20px;
             border-radius: 12px;
             font-weight: 600;
+            font-size: 0.92rem;
             transition: all 0.2s;
+            touch-action: manipulation;
         }
         .btn-rematch:hover {
             box-shadow: 0 6px 20px rgba(99, 102, 241, 0.4);
             transform: translateY(-2px);
             color: #fff;
         }
+        .btn-rematch:active {
+            transform: scale(0.96);
+        }
         .btn-leave {
             background: rgba(255, 255, 255, 0.08);
             border: 1px solid rgba(255, 255, 255, 0.15);
             color: #e0e0e0;
-            padding: 10px 20px;
+            padding: 9px 18px;
             border-radius: 12px;
+            font-size: 0.92rem;
             text-decoration: none;
             transition: all 0.2s;
+            touch-action: manipulation;
         }
         .btn-leave:hover {
             background: rgba(255, 255, 255, 0.15);
             color: #fff;
+        }
+        .btn-leave:active {
+            transform: scale(0.96);
+        }
+
+        /* Mobile specific adjustments */
+        @media (max-width: 576px) {
+            .game-container {
+                padding: 0 0.5rem;
+                margin: 0.8rem auto;
+            }
+            .scoreboard {
+                padding: 8px 12px;
+                border-radius: 14px;
+                margin-bottom: 0.9rem;
+            }
+            .player-card {
+                padding: 6px 8px;
+            }
+            .player-name {
+                max-width: 75px;
+            }
+            .xo-board {
+                max-width: min(92vw, 340px);
+                margin-bottom: 1rem;
+            }
+            .big-popup {
+                min-width: 90vw !important;
+            }
         }
     </style>
 </head>

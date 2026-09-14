@@ -499,9 +499,12 @@ class Uno extends CI_Controller
         $hands = isset($room['hands']) ? $room['hands'] : [];
         $my_hand = isset($hands[$username]) ? $hands[$username] : [];
 
-        // พูด UNO ได้เมื่อเหลือ 1 หรือ 2 ใบ
-        if (count($my_hand) > 2) {
-            return $this->output->set_content_type('application/json')->set_output(json_encode(['status' => 'error', 'message' => 'คุณสามารถพูด UNO ได้เมื่อมีไพ่เหลือ 1 หรือ 2 ใบในมือเท่านั้น']));
+        // พูด UNO ได้เมื่อเหลือ 1 ใบในมือเท่านั้น
+        if (count($my_hand) !== 1) {
+            return $this->output->set_content_type('application/json')->set_output(json_encode([
+                'status' => 'error', 
+                'message' => 'คุณสามารถกดพูด UNO ได้เมื่อการ์ดในมือเหลือ 1 ใบเท่านั้น (ปัจจุบันมี ' . count($my_hand) . ' ใบ)'
+            ]));
         }
 
         $called_uno = isset($room['called_uno']) ? $room['called_uno'] : [];
@@ -516,6 +519,52 @@ class Uno extends CI_Controller
         return $this->output->set_content_type('application/json')->set_output(json_encode([
             'status'  => 'ok',
             'message' => 'คุณได้พูด UNO เรียบร้อยแล้ว!',
+        ]));
+    }
+
+    /**
+     * API: ลงโทษเมื่อไม่กด UNO ภายใน 5 วินาที (ปรับจั่วการ์ดขึ้นมือ 1 ใบ)
+     */
+    public function penalty_missed_uno($room_id)
+    {
+        $username = $this->session->userdata('username');
+        $room = $this->firebase_lib->get_by_key('games/uno', $room_id);
+
+        if (!$room || !isset($room['status']) || $room['status'] !== 'playing') {
+            return $this->output->set_content_type('application/json')->set_output(json_encode(['status' => 'error', 'message' => 'เกมไม่ได้อยู่ในสถานะกำลังเล่น']));
+        }
+
+        $hands = isset($room['hands']) ? $room['hands'] : [];
+        $my_hand = isset($hands[$username]) ? $hands[$username] : [];
+        $called_uno = isset($room['called_uno']) ? $room['called_uno'] : [];
+
+        // ตรวจสอบว่าเหลือ 1 ใบจริง และยังไม่ได้กด UNO
+        if (count($my_hand) === 1 && empty($called_uno[$username])) {
+            $deck         = isset($room['deck']) ? $room['deck'] : [];
+            $discard_pile = isset($room['discard_pile']) ? $room['discard_pile'] : [];
+
+            // ทำโทษบังคับจั่วการ์ดขึ้นมือ 1 ใบ
+            $drawn_cards = $this->uno_model->draw_cards_for_player($deck, $discard_pile, $hands, $username, 1);
+
+            $room['deck']         = array_values($deck);
+            $room['discard_pile'] = array_values($discard_pile);
+            $room['hands']        = $hands;
+            $room['last_action']  = "⚠️ {$username} ไม่ได้พูด UNO ภายใน 5 วินาที! โดนทำโทษจั่วการ์ด 1 ใบ";
+            $room['updated_at']   = time();
+
+            $this->firebase_lib->set('games/uno', $room_id, $room);
+
+            return $this->output->set_content_type('application/json')->set_output(json_encode([
+                'status'  => 'ok',
+                'penalty' => true,
+                'message' => 'คุณไม่ได้กดพูด UNO ภายใน 5 วินาที โดนทำโทษจั่วการ์ด 1 ใบ!',
+                'drawn'   => $drawn_cards ? $drawn_cards[0] : null
+            ]));
+        }
+
+        return $this->output->set_content_type('application/json')->set_output(json_encode([
+            'status'  => 'ignored',
+            'message' => 'ไม่ต้องรับโทษ (มีไพ่มากกว่า 1 ใบ หรือได้พูด UNO ไปแล้ว)',
         ]));
     }
 
