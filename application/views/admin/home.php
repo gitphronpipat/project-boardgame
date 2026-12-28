@@ -721,7 +721,12 @@
                         <!-- Gemini Config -->
                         <div class="col-12 col-md-6">
                             <div class="p-3 rounded-3 h-100" style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08);">
-                                <h6 class="text-info mb-3"><i class="fas fa-cloud me-1"></i>ตั้งค่า Gemini AI (บันทึก List ใน Firebase)</h6>
+                                <div class="d-flex justify-content-between align-items-center mb-3">
+                                    <h6 class="text-info mb-0"><i class="fas fa-cloud me-1"></i>ตั้งค่า Gemini AI (บันทึก List ใน Firebase)</h6>
+                                    <button type="button" class="btn btn-outline-info btn-sm rounded-pill" id="btnSyncGemini" onclick="syncGeminiModels()">
+                                        <i class="fas fa-sync-alt me-1"></i>ดึงโมเดลจาก API Key
+                                    </button>
+                                </div>
                                 <div class="mb-3">
                                     <label class="form-label text-white small">Gemini Model เริ่มต้น</label>
                                     <select name="gemini_model" id="adminGeminiSelect" class="form-select form-control-dark">
@@ -789,11 +794,16 @@
                         <!-- OpenCode Bridge Config -->
                         <div class="col-12">
                             <div class="p-3 rounded-3" style="background: rgba(245,158,11,0.06); border: 1px solid rgba(245,158,11,0.28);">
-                                <h6 class="text-warning mb-3"><i class="fas fa-bolt me-1"></i>ตั้งค่า OpenCode Bridge (เชื่อมทางอ้อมผ่าน <code>ai-bridge/start-opencode.ps1</code>)</h6>
+                                <div class="d-flex justify-content-between align-items-center mb-3">
+                                    <h6 class="text-warning mb-0"><i class="fas fa-bolt me-1"></i>ตั้งค่า OpenCode Bridge (เชื่อมทางอ้อมผ่าน <code>ai-bridge/start-opencode.ps1</code>)</h6>
+                                    <button type="button" class="btn btn-outline-warning btn-sm rounded-pill" id="btnSyncOpencode" onclick="syncOpencodeModels()">
+                                        <i class="fas fa-sync-alt me-1"></i>ดึงโมเดลจาก OpenCode
+                                    </button>
+                                </div>
                                 <div class="row g-3">
                                     <div class="col-12 col-md-4">
                                         <label class="form-label text-white small">OpenCode URL (Localhost หรือ Tunnel URL)</label>
-                                        <input type="text" name="opencode_url" class="form-control form-control-dark" value="<?= htmlspecialchars(isset($ai['opencode_url']) ? $ai['opencode_url'] : 'http://127.0.0.1:4096') ?>" placeholder="http://127.0.0.1:4096">
+                                        <input type="text" name="opencode_url" id="adminOpencodeUrl" class="form-control form-control-dark" value="<?= htmlspecialchars(isset($ai['opencode_url']) ? $ai['opencode_url'] : 'http://127.0.0.1:4096') ?>" placeholder="http://127.0.0.1:4096">
                                     </div>
                                     <div class="col-12 col-md-4">
                                         <label class="form-label text-white small">
@@ -812,7 +822,7 @@
                                     </div>
                                     <div class="col-12 col-md-4">
                                         <label class="form-label text-white small">โมเดล OpenCode เริ่มต้น</label>
-                                        <select name="opencode_model" class="form-select form-control-dark">
+                                        <select name="opencode_model" id="adminOpencodeSelect" class="form-select form-control-dark">
                                             <?php foreach ((isset($ai['opencode_models']) ? $ai['opencode_models'] : ['opencode/big-pickle']) as $ocm): ?>
                                                 <option value="<?= htmlspecialchars($ocm) ?>" <?= (isset($ai['opencode_model']) && $ai['opencode_model'] === $ocm) ? 'selected' : '' ?>><?= htmlspecialchars($ocm) ?></option>
                                             <?php endforeach; ?>
@@ -820,7 +830,7 @@
                                     </div>
                                     <div class="col-12">
                                         <label class="form-label text-white small">คลังโมเดล OpenCode ที่ให้หัวห้องเลือกได้ (บรรทัดละ 1 ชื่อ)</label>
-                                        <textarea name="opencode_models_list" rows="2" class="form-control form-control-dark"><?= htmlspecialchars(implode("\n", isset($ai['opencode_models']) ? $ai['opencode_models'] : ['opencode/big-pickle', 'opencode/deepseek-v4.1-flash'])) ?></textarea>
+                                        <textarea name="opencode_models_list" id="adminOpencodeModelsList" rows="2" class="form-control form-control-dark"><?= htmlspecialchars(implode("\n", isset($ai['opencode_models']) ? $ai['opencode_models'] : ['opencode/big-pickle', 'opencode/deepseek-v4.1-flash'])) ?></textarea>
                                     </div>
                                 </div>
                             </div>
@@ -1058,6 +1068,53 @@ function syncOllamaModels() {
         }
     }, 'json').fail(function() {
         btn.prop('disabled', false).html('<i class="fas fa-sync-alt me-1"></i>ดึงโมเดลจาก Ollama');
+    });
+}
+
+function syncGeminiModels() {
+    const btn = $('#btnSyncGemini');
+    btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i>กำลังดึง...');
+    $.get('<?= base_url('home/fetch_gemini_models') ?>', function(res) {
+        btn.prop('disabled', false).html('<i class="fas fa-sync-alt me-1"></i>ดึงโมเดลจาก API Key');
+        if (res && res.ok && Array.isArray(res.models) && res.models.length > 0) {
+            $('#adminGeminiModelsList').val(res.models.join('\n'));
+            let opts = '';
+            res.models.forEach(m => { opts += `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`; });
+            $('#adminGeminiSelect').html(opts);
+            $('#aiTestResult').removeClass('d-none alert-danger alert-warning').addClass('alert-success').html(
+                `<i class="fas fa-check-circle me-1"></i>พบโมเดลที่ Gemini Key รองรับ <strong>${res.models.length}</strong> ตัว — กด "บันทึกการตั้งค่า AI" เพื่อเก็บลง Firebase`
+            );
+        } else {
+            $('#aiTestResult').removeClass('d-none alert-success').addClass('alert-warning').html(
+                `<i class="fas fa-exclamation-triangle me-1"></i>ดึงโมเดล Gemini ไม่สำเร็จ: ${res && res.error ? escapeHtml(res.error) : 'ตรวจสอบ API Key'}`
+            );
+        }
+    }, 'json').fail(function() {
+        btn.prop('disabled', false).html('<i class="fas fa-sync-alt me-1"></i>ดึงโมเดลจาก API Key');
+    });
+}
+
+function syncOpencodeModels() {
+    const btn = $('#btnSyncOpencode');
+    const url = $('#adminOpencodeUrl').val() || '';
+    btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i>กำลังดึง...');
+    $.get('<?= base_url('home/fetch_opencode_models') ?>', { url: url }, function(res) {
+        btn.prop('disabled', false).html('<i class="fas fa-sync-alt me-1"></i>ดึงโมเดลจาก OpenCode');
+        if (res && res.ok && Array.isArray(res.models) && res.models.length > 0) {
+            $('#adminOpencodeModelsList').val(res.models.join('\n'));
+            let opts = '';
+            res.models.forEach(m => { opts += `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`; });
+            $('#adminOpencodeSelect').html(opts);
+            $('#aiTestResult').removeClass('d-none alert-danger alert-warning').addClass('alert-success').html(
+                `<i class="fas fa-check-circle me-1"></i>พบโมเดลใน OpenCode <strong>${res.models.length}</strong> ตัว — กด "บันทึกการตั้งค่า AI" เพื่อเก็บลง Firebase`
+            );
+        } else {
+            $('#aiTestResult').removeClass('d-none alert-success').addClass('alert-warning').html(
+                `<i class="fas fa-exclamation-triangle me-1"></i>OpenCode ไม่สามารถเชื่อมต่อได้ (${res && res.error ? escapeHtml(res.error) : 'กรุณาเปิด start-opencode.ps1'})`
+            );
+        }
+    }, 'json').fail(function() {
+        btn.prop('disabled', false).html('<i class="fas fa-sync-alt me-1"></i>ดึงโมเดลจาก OpenCode');
     });
 }
 </script>

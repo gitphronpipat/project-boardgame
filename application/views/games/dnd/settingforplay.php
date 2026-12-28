@@ -239,6 +239,49 @@ window.getPreGameSettings = function() {
     };
 };
 
+// กระตุ้นทดสอบ AI จริง 1 ครั้งก่อนกดเริ่มเกม (ถ้า Token หมดจะติดแจ้งให้เปลี่ยนโมเดล)
+window.beforeHostStartGame = function() {
+    const prov = selectedAiProvider || 'gemini';
+    const mod  = $('#dndAiModelSelect').val() || '';
+    if (prov === 'offline') {
+        return Promise.resolve(true);
+    }
+
+    const badge = $('#dndAiStatusBadge');
+    badge.css({ color: '#38bdf8', borderColor: 'rgba(56,189,248,0.5)' }).html(
+        '<i class="fas fa-spinner fa-spin me-1"></i> กำลังกระตุ้นตรวจสอบ Token ของ ' + escapeHtml(mod || prov) + '...'
+    );
+
+    return new Promise(function(resolve) {
+        $.post('<?= base_url('dnd/preflight_check') ?>', { provider: prov, model: mod }, function(res) {
+            if (res && res.ok) {
+                badge.css({ color: '#34d399', borderColor: 'rgba(52,211,153,0.4)' }).html(
+                    '<i class="fas fa-check-circle me-1"></i> ' + escapeHtml(res.message)
+                );
+                resolve(true);
+            } else {
+                const msg = (res && res.message) ? res.message : 'โมเดลนี้ไม่สามารถใช้งานได้ กรุณาเปลี่ยนโมเดล';
+                badge.css({ color: '#f87171', borderColor: 'rgba(239,68,68,0.6)' }).html(
+                    '<i class="fas fa-ban me-1"></i> ' + escapeHtml(msg)
+                );
+                if (typeof iziToast !== 'undefined') {
+                    iziToast.error({
+                        title: (res && res.code === 'quota_exceeded') ? 'Token / โควตาหมด!' : 'ไม่สามารถเริ่มเกมได้',
+                        message: msg,
+                        position: 'center',
+                        timeout: 5500
+                    });
+                } else {
+                    alert(msg);
+                }
+                resolve(false);
+            }
+        }, 'json').fail(function() {
+            resolve(false);
+        });
+    });
+};
+
 function pushDndLobbySettings() {
     if (typeof isHost !== 'undefined' && !isHost) return;
     $.post('<?= base_url('player/update_lobby_settings/') ?>' + CURRENT_ROOM_ID, {

@@ -122,6 +122,9 @@ $classes  = isset($classes) ? $classes : [];
                 <span class="badge bg-info text-dark" id="dndAiBadge">AI: <?= htmlspecialchars(strtoupper($ai_provider)) ?></span>
             </div>
             <div class="d-flex gap-2">
+                <button type="button" class="btn btn-sm btn-outline-info rounded-pill d-none" id="btnSwitchAiModal" data-bs-toggle="modal" data-bs-target="#dndSwitchAiModal">
+                    <i class="fas fa-robot me-1"></i>เปลี่ยน AI/โมเดล
+                </button>
                 <button type="button" class="btn btn-sm btn-outline-light rounded-pill" data-bs-toggle="modal" data-bs-target="#dndRoleModal">
                     <i class="fas fa-user-shield me-1"></i>เปลี่ยนบทบาท
                 </button>
@@ -205,6 +208,40 @@ $classes  = isset($classes) ? $classes : [];
                     </div>
                     <?php endforeach; ?>
                 </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Switch AI / Model Modal (Host Only) -->
+<div class="modal fade modal-dark" id="dndSwitchAiModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fas fa-robot text-info me-2"></i>เปลี่ยนระบบ AI / โมเดลกลางเกม</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label small text-white fw-bold">เลือกผู้ให้บริการ AI</label>
+                    <select id="switchAiProvider" class="form-select bg-dark text-white border-secondary" onchange="populateSwitchAiModels()">
+                        <option value="gemini">☁️ Gemini AI (Cloud)</option>
+                        <option value="ollama">💻 Local AI (Ollama)</option>
+                        <option value="opencode">⚡ OpenCode (ทางอ้อม)</option>
+                        <option value="offline">🎲 Offline Story (ไม่ใช้ Token)</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small text-white fw-bold">เลือกโมเดล</label>
+                    <select id="switchAiModel" class="form-select bg-dark text-white border-secondary"></select>
+                </div>
+                <div id="switchAiFeedback" class="alert d-none small mb-0"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">ปิด</button>
+                <button type="button" class="btn btn-info btn-sm fw-bold" id="btnConfirmSwitchAi" onclick="confirmSwitchAi()">
+                    <i class="fas fa-check me-1"></i>ตรวจสอบ Token &amp; เปลี่ยนทันที
+                </button>
             </div>
         </div>
     </div>
@@ -307,6 +344,7 @@ function renderDndRoom(room) {
 
     $('#btnResolveRound').toggleClass('d-none', !(isPlaying && isHost));
     $('#btnRematchDnd').toggleClass('d-none', !(!isPlaying && isHost));
+    $('#btnSwitchAiModal').toggleClass('d-none', !isHost);
 
     if (!isPlaying) {
         $('#dndStatusHint').html(room.status === 'won'
@@ -375,6 +413,57 @@ function rematchDnd() {
     $.post('<?= base_url('dnd/rematch/') ?>' + DND_ROOM_ID, {}, function() {
         fetchDndState();
     }, 'json');
+}
+
+let inGameAiCatalog = null;
+$('#dndSwitchAiModal').on('show.bs.modal', function() {
+    $('#switchAiFeedback').addClass('d-none');
+    $.get('<?= base_url('dnd/ai_options') ?>', function(opt) {
+        if (opt) {
+            inGameAiCatalog = opt;
+            populateSwitchAiModels();
+        }
+    }, 'json');
+});
+
+function populateSwitchAiModels() {
+    const prov = $('#switchAiProvider').val();
+    const sel  = $('#switchAiModel');
+    if (prov === 'offline') {
+        sel.html('<option value="offline">Offline Story (ไม่ใช้ Token)</option>').prop('disabled', true);
+        return;
+    }
+    sel.prop('disabled', false);
+    const list = inGameAiCatalog
+        ? (prov === 'ollama' ? inGameAiCatalog.ollama_models : (prov === 'opencode' ? inGameAiCatalog.opencode_models : inGameAiCatalog.gemini_models))
+        : [];
+    let html = '';
+    (list || []).forEach(m => { html += `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`; });
+    sel.html(html);
+}
+
+function confirmSwitchAi() {
+    const btn = $('#btnConfirmSwitchAi');
+    const fb  = $('#switchAiFeedback');
+    const prov = $('#switchAiProvider').val();
+    const mod  = $('#switchAiModel').val();
+
+    btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i>กำลังตรวจ...');
+    fb.removeClass('d-none alert-success alert-danger').addClass('alert-info').text('กำลังตรวจสอบ Token และการเชื่อมต่อ...');
+
+    $.post('<?= base_url('dnd/switch_ai/') ?>' + DND_ROOM_ID, { provider: prov, model: mod }, function(res) {
+        btn.prop('disabled', false).html('<i class="fas fa-check me-1"></i>ตรวจสอบ Token &amp; เปลี่ยนทันที');
+        if (res && res.ok) {
+            fb.removeClass('alert-info').addClass('alert-success').text(res.message);
+            fetchDndState();
+            setTimeout(() => { $('#dndSwitchAiModal').modal('hide'); }, 800);
+        } else {
+            fb.removeClass('alert-info').addClass('alert-danger').text((res && res.message) ? res.message : 'ไม่สามารถเปลี่ยนโมเดลได้');
+        }
+    }, 'json').fail(function() {
+        btn.prop('disabled', false).html('<i class="fas fa-check me-1"></i>ตรวจสอบ Token &amp; เปลี่ยนทันที');
+        fb.removeClass('alert-info').addClass('alert-danger').text('เกิดข้อผิดพลาดในการเชื่อมต่อเซิร์ฟเวอร์');
+    });
 }
 
 $(document).ready(function() {

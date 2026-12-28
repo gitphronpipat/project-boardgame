@@ -153,6 +153,64 @@ class Dnd extends CI_Controller
     }
 
     /**
+     * ยิงทดสอบจริง 1 ครั้งก่อนเริ่มเกม (Preflight Check)
+     * หากโมเดลหมด Token/โควตา หรือเชื่อมต่อไม่ได้ จะบล็อกไม่ให้เริ่มเกมและแจ้งให้เปลี่ยนโมเดล
+     */
+    public function preflight_check()
+    {
+        $provider = trim((string)$this->input->get_post('provider'));
+        $model    = trim((string)$this->input->get_post('model'));
+        if (!in_array($provider, ['gemini', 'ollama', 'opencode', 'offline'], true)) {
+            $provider = 'gemini';
+        }
+        $res = $this->ai_lib->preflight_check($provider, $model);
+        return $this->output
+            ->set_content_type('application/json')
+            ->set_output(json_encode($res));
+    }
+
+    /**
+     * เปลี่ยน AI / โมเดลกลางเกม (สำหรับ Host กรณีโมเดลเดิมหมด Token กลางทาง)
+     */
+    public function switch_ai($room_id)
+    {
+        $username = $this->session->userdata('username');
+        $provider = trim((string)$this->input->post('provider'));
+        $model    = trim((string)$this->input->post('model'));
+
+        $room = $this->firebase_lib->get_by_key('games/dnd', $room_id);
+        if (!$room || $room['host'] !== $username) {
+            return $this->output->set_content_type('application/json')->set_output(json_encode([
+                'ok'      => false,
+                'message' => 'เฉพาะ Host เท่านั้นที่เปลี่ยน AI ของห้องได้',
+            ]));
+        }
+
+        if (!in_array($provider, ['gemini', 'ollama', 'opencode', 'offline'], true)) {
+            $provider = 'gemini';
+        }
+
+        $probe = $this->ai_lib->preflight_check($provider, $model);
+        if (!$probe['ok']) {
+            return $this->output->set_content_type('application/json')->set_output(json_encode($probe));
+        }
+
+        $this->firebase_lib->update('games/dnd', $room_id, [
+            'ai_provider'    => $provider,
+            'ai_model'       => ($provider === 'offline') ? 'offline' : $probe['model'],
+            'last_ai_notice' => '',
+            'updated_at'     => time(),
+        ]);
+
+        return $this->output->set_content_type('application/json')->set_output(json_encode([
+            'ok'       => true,
+            'provider' => $provider,
+            'model'    => $probe['model'],
+            'message'  => 'เปลี่ยนไปใช้ ' . strtoupper($provider) . ' (' . $probe['model'] . ') เรียบร้อย!',
+        ]));
+    }
+
+    /**
      * ผู้เล่นเลือกเปลี่ยนบทบาท (Class)
      */
     public function choose_role($room_id)
@@ -266,13 +324,14 @@ class Dnd extends CI_Controller
                     $ai_notice     = $label . ' ไม่สามารถเชื่อมต่อได้ — ระบบบังคับสลับมาใช้ Gemini AI แทนแล้ว';
                 } else {
                     $result    = $this->dnd_model->generate_offline_round($room);
-                    $ai_notice = (isset($fallback_res['error_code']) && $fallback_res['error_code'] === 'gemini_quota_exceeded')
-                        ? $label . ' เชื่อมต่อไม่ได้ และ Gemini หมดโควตา (Token/RPM เต็ม) — ใช้ Offline Story Engine ชั่วคราว'
-                        : $label . ' ไม่สามารถเชื่อมต่อได้ — ใช้ Offline Story Engine ชั่วคราว';
+                    $ai_notice = (isset($fallback_res['error_code']) && ($fallback_res['error_code'] === 'gemini_quota_exceeded' || $fallback_res['error_code'] === 'quota_exceeded'))
+                        ? $label . ' หมดโควตา/เชื่อมต่อไม่ได้ และ Gemini หมดโควตา — กดปุ่ม "เปลี่ยน AI/โมเดล" ด้านบน'
+                        : $label . ' ไม่สามารถเชื่อมต่อได้ — กดปุ่ม "เปลี่ยน AI/โมเดล" ด้านบน';
                 }
-            } elseif (isset($ai_res['error_code']) && $ai_res['error_code'] === 'gemini_quota_exceeded') {
+            } elseif (isset($ai_res['error_code']) && ($ai_res['error_code'] === 'gemini_quota_exceeded' || $ai_res['error_code'] === 'quota_exceeded')) {
                 $result    = $this->dnd_model->generate_offline_round($room);
-                $ai_notice = 'Gemini หมดโควตา (Token/RPM เต็ม) — สลับใช้ Offline Story Engine ชั่วคราว';
+                $bad_mod   = !empty($override['model']) ? $override['model'] : $override['provider'];
+                $ai_notice = 'โมเดล ' . $bad_mod . ' หมด Token/โควตาแล้ว! กรุณากดปุ่ม "เปลี่ยน AI/โมเดล" ด้านบน';
             } elseif (isset($ai_res['error_code']) && $ai_res['error_code'] === 'gemini_no_key') {
                 $result    = $this->dnd_model->generate_offline_round($room);
                 $ai_notice = 'ยังไม่ได้ตั้งค่า Gemini API Key — ใช้ Offline Story Engine ชั่วคราว';

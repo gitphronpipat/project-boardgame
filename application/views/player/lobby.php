@@ -484,24 +484,42 @@ $has_pregame = file_exists(APPPATH . 'views/' . $pregame_view . '.php');
     // Host กดเริ่มเกม
     function hostStartGame() {
         isGameStarting = true;
-        $('#btn-start-game').prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> กำลังเข้าเกม...');
-        
-        let postData = {};
-        if (typeof window.getPreGameSettings === 'function') {
-            postData = window.getPreGameSettings();
-        }
+        $('#btn-start-game').prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> กำลังตรวจสอบและเข้าเกม...');
 
-        $.post('<?= base_url('player/start_lobby_game/') ?>' + CURRENT_ROOM_ID, postData, function(res) {
-            if (res && res.status === 'ok' && res.redirect_url) {
-                window.location.href = res.redirect_url;
-            } else {
+        const proceedStart = function() {
+            let postData = {};
+            if (typeof window.getPreGameSettings === 'function') {
+                postData = window.getPreGameSettings();
+            }
+
+            $.post('<?= base_url('player/start_lobby_game/') ?>' + CURRENT_ROOM_ID, postData, function(res) {
+                if (res && res.status === 'ok' && res.redirect_url) {
+                    window.location.href = res.redirect_url;
+                } else {
+                    isGameStarting = false;
+                    $('#btn-start-game').prop('disabled', false).html('<i class="fas fa-play me-2"></i>เริ่มเกม');
+                }
+            }, 'json').fail(function() {
                 isGameStarting = false;
                 $('#btn-start-game').prop('disabled', false).html('<i class="fas fa-play me-2"></i>เริ่มเกม');
-            }
-        }, 'json').fail(function() {
-            isGameStarting = false;
-            $('#btn-start-game').prop('disabled', false).html('<i class="fas fa-play me-2"></i>เริ่มเกม');
-        });
+            });
+        };
+
+        if (typeof window.beforeHostStartGame === 'function') {
+            Promise.resolve(window.beforeHostStartGame()).then(function(canStart) {
+                if (!canStart) {
+                    isGameStarting = false;
+                    $('#btn-start-game').prop('disabled', false).html('<i class="fas fa-play me-1"></i>เริ่มเกม');
+                    return;
+                }
+                proceedStart();
+            }).catch(function() {
+                isGameStarting = false;
+                $('#btn-start-game').prop('disabled', false).html('<i class="fas fa-play me-1"></i>เริ่มเกม');
+            });
+        } else {
+            proceedStart();
+        }
     }
 
     function loadLobbyOnlineFriends() {

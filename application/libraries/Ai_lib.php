@@ -192,6 +192,174 @@ class Ai_lib
     }
 
     /**
+     * ดึงรายชื่อโมเดลที่ API Key ของ Gemini รองรับจริง (GET /v1beta/models)
+     */
+    public function fetch_gemini_models()
+    {
+        $keys = $this->_get_gemini_keys();
+        if (empty($keys)) {
+            return ['ok' => false, 'models' => [], 'error' => 'ยังไม่ได้ตั้งค่า Gemini API Key'];
+        }
+
+        $url = 'https://generativelanguage.googleapis.com/v1beta/models?key=' . urlencode($keys[0]);
+        $ch = curl_init($url);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 3);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 6);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
+
+        $raw  = curl_exec($ch);
+        $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err  = curl_errno($ch) ? curl_error($ch) : null;
+        curl_close($ch);
+
+        if ($err || $code >= 400 || $raw === false) {
+            $json = json_decode((string)$raw, true);
+            $msg = isset($json['error']['message']) ? $json['error']['message'] : ($err ?: ('HTTP ' . $code));
+            return ['ok' => false, 'models' => [], 'error' => $msg];
+        }
+
+        $json = json_decode((string)$raw, true);
+        $models = [];
+        if (isset($json['models']) && is_array($json['models'])) {
+            foreach ($json['models'] as $m) {
+                $name = isset($m['name']) ? str_replace('models/', '', (string)$m['name']) : '';
+                $methods = isset($m['supportedGenerationMethods']) && is_array($m['supportedGenerationMethods'])
+                    ? $m['supportedGenerationMethods'] : [];
+                if ($name !== '' && strpos($name, 'gemini') === 0 && in_array('generateContent', $methods, true)) {
+                    $models[] = $name;
+                }
+            }
+        }
+        $models = array_values(array_unique($models));
+        return [
+            'ok'     => !empty($models),
+            'models' => $models,
+            'error'  => empty($models) ? 'ไม่พบโมเดล generateContent ที่ใช้งานได้' : null,
+        ];
+    }
+
+    /**
+     * ดึงรายชื่อโมเดลฟรี/ที่เปิดใช้งานใน OpenCode Server (/config/providers)
+     */
+    public function fetch_opencode_models($base_url = null, $password = null)
+    {
+        $cfg = $this->get_settings();
+        $base = rtrim($base_url ? (string)$base_url : $cfg['opencode_url'], '/');
+        if ($password === null) {
+            $saved = $this->CI->firebase_lib->get_by_key('settings', 'ai');
+            $password = (is_array($saved) && !empty($saved['opencode_password'])) ? (string)$saved['opencode_password'] : (getenv('OPENCODE_PASSWORD') ?: '');
+        }
+
+        $ch = curl_init($base . '/config/providers');
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 3);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 5);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
+        if ($password !== '') {
+            curl_setopt($ch, CURLOPT_USERPWD, 'opencode:' . $password);
+        }
+
+        $raw  = curl_exec($ch);
+        $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err  = curl_errno($ch) ? curl_error($ch) : null;
+        curl_close($ch);
+
+        if ($err || $code >= 400 || $raw === false) {
+            return ['ok' => false, 'models' => [], 'error' => $err ?: ('HTTP ' . $code)];
+        }
+
+        $json = json_decode((string)$raw, true);
+        $models = [];
+        $providers = isset($json['providers']) && is_array($json['providers']) ? $json['providers'] : (is_array($json) ? $json : []);
+        foreach ($providers as $p_key => $p_val) {
+            if (!is_array($p_val)) continue;
+            $pid = isset($p_val['id']) ? (string)$p_val['id'] : (is_string($p_key) ? $p_key : '');
+            $p_models = isset($p_val['models']) && is_array($p_val['models']) ? $p_val['models'] : [];
+            foreach ($p_models as $m_key => $m_val) {
+                $mid = (is_array($m_val) && !empty($m_val['id'])) ? (string)$m_val['id'] : (is_string($m_key) ? $m_key : '');
+                if ($mid !== '' && $pid !== '') {
+                    $models[] = $pid . '/' . $mid;
+                }
+            }
+        }
+        $models = array_values(array_unique($models));
+        return [
+            'ok'     => !empty($models),
+            'models' => $models,
+            'error'  => empty($models) ? 'ไม่พบรายชื่อโมเดลจาก OpenCode Server' : null,
+        ];
+    }
+
+    /**
+     * ทดสอบยิงจริง 1 ครั้งก่อนเริ่มเกม (Preflight Probe) เพื่อเช็กว่าโมเดลที่เลือกยังเหลือ Token/โควตา และเชื่อมต่อได้จริง
+     */
+    public function preflight_check($provider, $model = '')
+    {
+        if ($provider === 'offline') {
+            return [
+                'ok'         => true,
+                'code'       => 'ok',
+                'provider'   => 'offline',
+                'model'      => 'offline',
+                'latency_ms' => 0,
+                'message'    => 'โหมด Offline Story พร้อมเล่นทันที (ไม่ใช้ Token)',
+            ];
+        }
+
+        $res = $this->generate_json(
+            'Reply with valid JSON only.',
+            'Return {"ok":true}',
+            30,
+            ['provider' => $provider, 'model' => $model]
+        );
+
+        $target_model = !empty($res['model']) ? $res['model'] : ($model ?: $provider);
+        if ($res['ok']) {
+            return [
+                'ok'         => true,
+                'code'       => 'ok',
+                'provider'   => $provider,
+                'model'      => $target_model,
+                'latency_ms' => $res['latency_ms'],
+                'message'    => 'พร้อมเล่น! โมเดล ' . $target_model . ' ตอบสนองปกติ (' . $res['latency_ms'] . ' ms)',
+            ];
+        }
+
+        $err = isset($res['error']) ? (string)$res['error'] : '';
+        $code = isset($res['error_code']) ? $res['error_code'] : 'error';
+        if (
+            $code === 'gemini_quota_exceeded' ||
+            $code === 'quota_exceeded' ||
+            stripos($err, '429') !== false ||
+            stripos($err, 'quota') !== false ||
+            stripos($err, 'rate limit') !== false ||
+            stripos($err, 'exhausted') !== false ||
+            stripos($err, 'insufficient') !== false
+        ) {
+            return [
+                'ok'         => false,
+                'code'       => 'quota_exceeded',
+                'provider'   => $provider,
+                'model'      => $target_model,
+                'latency_ms' => $res['latency_ms'],
+                'message'    => 'โมเดล ' . $target_model . ' หมด Token/โควตาแล้ว! กรุณาเปลี่ยนโมเดลหรือเปลี่ยนไปใช้ AI ตัวอื่น',
+            ];
+        }
+
+        return [
+            'ok'         => false,
+            'code'       => $code,
+            'provider'   => $provider,
+            'model'      => $target_model,
+            'latency_ms' => $res['latency_ms'],
+            'message'    => 'ไม่สามารถเริ่มเกมด้วย ' . $target_model . ': ' . ($err ?: 'เชื่อมต่อไม่ได้'),
+        ];
+    }
+
+    /**
      * ตรวจสอบความพร้อมของ Provider ก่อนให้หัวห้องกดเลือกใช้งาน
      */
     public function check_provider_status($provider)
@@ -473,7 +641,9 @@ class Ai_lib
 
         $resp = $this->_http_post_json($base_url . '/session/' . urlencode($session_id) . '/message', $msg_payload, 25, $auth_pwd);
         if (!$resp['ok']) {
-            return ['ok' => false, 'data' => null, 'provider' => 'opencode', 'error_code' => 'opencode_unreachable', 'error' => $resp['error']];
+            $err = (string)$resp['error'];
+            $is_quota = (strpos($err, 'HTTP 429') !== false || stripos($err, 'quota') !== false || stripos($err, 'rate limit') !== false || stripos($err, 'insufficient') !== false);
+            return ['ok' => false, 'data' => null, 'provider' => 'opencode', 'error_code' => $is_quota ? 'quota_exceeded' : 'opencode_unreachable', 'error' => $err];
         }
 
         $body = $resp['json'];

@@ -1,4 +1,4 @@
-﻿param(
+param(
     [int]$Port = 4096,
     [string]$Password = "",
     [switch]$Tunnel

@@ -549,6 +549,29 @@ class Home extends CI_Controller
     }
 
     /**
+     * ดึงรายชื่อโมเดลที่ Gemini API Key รองรับจริง (AJAX)
+     */
+    public function fetch_gemini_models()
+    {
+        $res = $this->ai_lib->fetch_gemini_models();
+        return $this->output
+            ->set_content_type('application/json')
+            ->set_output(json_encode($res));
+    }
+
+    /**
+     * ดึงรายชื่อโมเดลที่เปิดใช้งานใน OpenCode Server (AJAX)
+     */
+    public function fetch_opencode_models()
+    {
+        $url = trim((string)$this->input->get('url'));
+        $res = $this->ai_lib->fetch_opencode_models($url ?: null);
+        return $this->output
+            ->set_content_type('application/json')
+            ->set_output(json_encode($res));
+    }
+
+    /**
      * ทดสอบการเชื่อมต่อ AI ปัจจุบัน (AJAX)
      */
     public function test_ai_connection()
