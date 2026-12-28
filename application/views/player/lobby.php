@@ -368,6 +368,7 @@ $has_pregame = file_exists(APPPATH . 'views/' . $pregame_view . '.php');
             // หากห้องถูกปิดหรือโฮสต์ออกจากห้องแล้ว
             if (lobby.status === 'closed') {
                 if (lobbyPollInterval) clearInterval(lobbyPollInterval);
+                if (window.lobbyRealtimeWatcher) window.lobbyRealtimeWatcher.stop();
                 if (typeof iziToast !== 'undefined') {
                     iziToast.error({
                         title: 'ล็อบบี้ถูกปิด',
@@ -472,6 +473,7 @@ $has_pregame = file_exists(APPPATH . 'views/' . $pregame_view . '.php');
             if (lobby.status === 'started' && lobby.redirect_url) {
                 isGameStarting = true;
                 clearInterval(lobbyPollInterval);
+                if (window.lobbyRealtimeWatcher) window.lobbyRealtimeWatcher.stop();
                 window.location.href = lobby.redirect_url;
             }
         }, 'json');
@@ -614,7 +616,15 @@ $has_pregame = file_exists(APPPATH . 'views/' . $pregame_view . '.php');
         });
 
         fetchLobbyState();
-        lobbyPollInterval = setInterval(fetchLobbyState, 1500);
+        if (window.BoardGameRealtime) {
+            window.lobbyRealtimeWatcher = window.BoardGameRealtime.watch('lobbies/' + CURRENT_ROOM_ID, fetchLobbyState, {
+                fallbackMs: 15000,
+                fastPollMs: 1500,
+                debounceMs: 50
+            });
+        } else {
+            lobbyPollInterval = setInterval(fetchLobbyState, 1500);
+        }
 
         // หากผู้ใช้ปิดหน้าต่างหรือกด Back ออกจากล็อบบี้ ให้เคลียร์ห้องใน Firebase (เฉพาะเมื่อไม่ได้กำลังเริ่มเกม)
         window.addEventListener('beforeunload', function() {

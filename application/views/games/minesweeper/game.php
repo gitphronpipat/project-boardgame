@@ -1564,9 +1564,19 @@ timerInterval = setInterval(() => {
     }
 }, 1000);
 
-// Polling Loop
-setInterval(fetchState, 1200);
+// Hybrid Realtime + Fallback Polling Loop
 fetchState();
+window.addEventListener('DOMContentLoaded', () => {
+    if (window.BoardGameRealtime) {
+        window.msRealtimeWatcher = window.BoardGameRealtime.watch('games/minesweeper/' + roomId, fetchState, {
+            fallbackMs: 15000,
+            fastPollMs: 1200,
+            debounceMs: 60
+        });
+    } else {
+        setInterval(fetchState, 1200);
+    }
+});
 </script>
 <!-- jQuery & Bootstrap 5 JS Bundle -->
 <script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>

@@ -1107,10 +1107,18 @@
         let unoRemainingSeconds = 5;
         let isUnoTimerActive = false;
 
-        // เริ่มต้น Polling ซิงค์สถานะเกมทุก 1.5 วินาที
+        // เริ่มต้น Hybrid Realtime ซิงค์สถานะเกม (~50-120ms) + Fallback Polling
         $(document).ready(function() {
             fetchGameState();
-            pollTimer = setInterval(fetchGameState, 1500);
+            if (window.BoardGameRealtime) {
+                window.unoRealtimeWatcher = window.BoardGameRealtime.watch('games/uno/' + ROOM_ID, fetchGameState, {
+                    fallbackMs: 15000,
+                    fastPollMs: 1500,
+                    debounceMs: 60
+                });
+            } else {
+                pollTimer = setInterval(fetchGameState, 1500);
+            }
         });
 
         // ดึงสถานะปัจจุบันของเกม
@@ -1131,6 +1139,7 @@
                     // ต้องยืนยันว่าห้องปิดจริงติดต่อกัน 4 ครั้ง (ประมาณ 6 วินาที) เพื่อป้องกันปัญหาเน็ตสะดุดชั่วคราว
                     if (closedFailCount >= 4) {
                         if (pollTimer) clearInterval(pollTimer);
+                        if (window.unoRealtimeWatcher) window.unoRealtimeWatcher.stop();
                         iziToast.error({
                             title: 'ห้องเกมถูกปิด',
                             message: res.message || 'ห้องเกมนี้ถูกปิดหรือผู้เล่นออกหมดแล้ว',

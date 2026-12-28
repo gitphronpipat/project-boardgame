@@ -792,10 +792,23 @@
         fetchOnlineUsers();
         fetchInvitations();
 
-        // ตั้งเวลาทำงานต่อเนื่อง (ปรับความถี่เพื่อลดภาระเครื่องและเพิ่มความเร็วเว็บ)
+        // ตั้งเวลาทำงานต่อเนื่อง + Hybrid Realtime สำหรับคำเชิญและแจ้งเตือนแชท
         setInterval(function() { sendHeartbeat(); }, 30000);
-        setInterval(function() { fetchInvitations(); }, 8000);
-        setInterval(function() { fetchOnlineUsers(); }, 15000);
+        if (window.BoardGameRealtime && CURRENT_USER) {
+            window.BoardGameRealtime.watch('invitations/' + CURRENT_USER, fetchInvitations, {
+                fallbackMs: 20000,
+                fastPollMs: 8000,
+                debounceMs: 100
+            });
+            window.BoardGameRealtime.watch('unread_chats/' + CURRENT_USER, fetchOnlineUsers, {
+                fallbackMs: 20000,
+                fastPollMs: 15000,
+                debounceMs: 150
+            });
+        } else {
+            setInterval(function() { fetchInvitations(); }, 8000);
+            setInterval(function() { fetchOnlineUsers(); }, 15000);
+        }
 
         $('#chatBoxModal').on('hidden.bs.modal', function () {
             if (chatPollInterval) clearInterval(chatPollInterval);

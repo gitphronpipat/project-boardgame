@@ -194,8 +194,9 @@ class Firebase_lib {
         curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
         curl_setopt($ch, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
         curl_setopt($ch, CURLOPT_TCP_NODELAY, 1);
+        curl_setopt($ch, CURLOPT_HTTP_VERSION, CURL_HTTP_VERSION_1_1);
 
-        $headers = ['Content-Type: application/json'];
+        $headers = ['Content-Type: application/json', 'Connection: keep-alive'];
 
         switch ($method) {
             case 'POST':

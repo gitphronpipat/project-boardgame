@@ -56,7 +56,8 @@ Every new game MUST follow this identical structure so all games share the exact
    - `get_state($room_id)`, action handlers, `rematch($room_id)`, `leave($room_id)` (update stats in `game/{game_key}/{username}` and reset presence on leave).
 
 7. **Create Views in `application/views/games/{game_key}/`**:
-   - `game.php`: MUST include `player/components/game_head` (or Bootstrap `5.3.3` + jQuery `3.7.0`), `player/components/navbar` (`nav_mode => 'in_game'`, `game_name`, `room_id`, `leave_url`), AND `player/components/game_footer` (`global_widget`) at the bottom of `<body>` (see `project-ui` skill).
+   - `game.php`: MUST include `player/components/game_head` (or Bootstrap `5.3.3` + jQuery `3.7.0`), `player/components/navbar` (`nav_mode => 'in_game'`, `game_name`, `room_id`, `leave_url`), AND `player/components/game_footer` (`firebase_realtime` + `global_widget`) at the bottom of `<body>` (see `project-ui` skill).
+   - **Hybrid Realtime Sync**: Never rely on fast `setInterval` polling alone. Use `window.BoardGameRealtime.watch('games/{game_key}/' + roomId, fetchState, { fallbackMs: 15000, fastPollMs: 1200, debounceMs: 50 })` (WebSocket `onValue` read + PHP controller writes) for ~50–120ms updates.
    - `settingforplay.php` (optional): Auto-detected by `player/lobby.php`. Must expose `window.getPreGameSettings()` and `window.syncPreGameSettingsFromLobby(lobby, isHost)`.
 
 8. **Registry-Driven `Player.php`**:

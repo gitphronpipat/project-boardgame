@@ -26,12 +26,12 @@ Every player-facing page (Hub, Lobby, and ALL in-game views including theme vari
      ```
    - Never hardcode a custom `<header>` or `<nav>` in a game view instead of `player/components/navbar`.
 
-3. **Shared Footer & Global Player Widget (`application/views/player/components/game_footer.php` -> `player/global_widget.php`)**:
+3. **Shared Footer, Hybrid Realtime & Global Widget (`application/views/player/components/game_footer.php` -> `firebase_realtime.php` + `global_widget.php`)**:
    - MUST be loaded before `</body>` on Hub, Lobby, and EVERY in-game page:
      ```php
      <?php $this->load->view('player/components/game_footer'); ?>
      ```
-   - Why it is mandatory: `navbar.php` buttons trigger `#onlineFriendsModal`, `#editProfileModal`, and `openEditProfileModal(event)`, which are defined in `global_widget.php`. It also runs presence heartbeat, live invite popups, friend chat, and defines `.big-popup` iziToast styles.
+   - Why it is mandatory: loads `window.BoardGameRealtime` (Firebase JS SDK WebSocket `onValue` + automatic polling fallback) and `global_widget.php` (`#onlineFriendsModal`, `#editProfileModal`, `openEditProfileModal(event)`, presence heartbeat, live invites, friend chat, and `.big-popup` iziToast styles).
 
 4. **Flash Notification (`application/views/theme/notify.php`)**:
    - Use `$this->load->view('theme/notify');` for CodeIgniter flashdata (`result`, `message`) instead of duplicating inline iziToast scripts.

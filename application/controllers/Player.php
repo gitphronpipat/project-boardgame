@@ -453,10 +453,16 @@ class Player extends CI_Controller
             $this->firebase_lib->update('lobbies', $room_id, ['players' => $players]);
         }
 
-        // ดึงสถิติของแต่ละผู้เล่นในเกมนี้เพื่อส่งไปแสดงในช่องผู้เล่นของล็อบบี้
+        // ดึงสถิติของแต่ละผู้เล่นเฉพาะคนที่ยังไม่มี cache ใน lobbies/{room_id} เพื่อลด N+1 cURL
         $game_key = isset($lobby['game_key']) ? $lobby['game_key'] : ($this->input->get('game_key') ? $this->input->get('game_key') : 'xo');
+        $cached_stats = (isset($lobby['player_stats']) && is_array($lobby['player_stats'])) ? $lobby['player_stats'] : [];
         $stats_map = [];
+        $stats_dirty = false;
         foreach ($players as $p) {
+            if (isset($cached_stats[$p]) && is_array($cached_stats[$p])) {
+                $stats_map[$p] = $cached_stats[$p];
+                continue;
+            }
             $stat = $this->firebase_lib->get_by_key('game/' . $game_key, $p);
             if (!$stat && ($game_key === 'tictactoe' || $game_key === 'xo')) {
                 $alt_key = ($game_key === 'tictactoe') ? 'xo' : 'tictactoe';
@@ -467,6 +473,10 @@ class Player extends CI_Controller
                 'losses' => (is_array($stat) && isset($stat['losses'])) ? (int)$stat['losses'] : 0,
                 'played' => (is_array($stat) && isset($stat['played'])) ? (int)$stat['played'] : 0,
             ];
+            $stats_dirty = true;
+        }
+        if ($stats_dirty) {
+            $this->firebase_lib->update('lobbies', $room_id, ['player_stats' => $stats_map]);
         }
         $lobby['player_stats'] = $stats_map;
 

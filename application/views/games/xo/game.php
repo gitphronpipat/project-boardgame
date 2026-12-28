@@ -435,6 +435,7 @@
             // หากห้องถูกลบ (เช่น อีกฝ่ายกดออกจากห้องไปแล้ว)
             if (room.error === 'not_found') {
                 if (pollInterval) clearInterval(pollInterval);
+                if (window.xoRealtimeWatcher) window.xoRealtimeWatcher.stop();
                 if (typeof iziToast !== 'undefined') {
                     iziToast.error({
                         title: 'ห้องเกมถูกปิด',
@@ -778,8 +779,16 @@
     $(document).ready(function() {
         // ดึงสถานะครั้งแรก
         fetchGameState();
-        // Polling ซิงค์สถานะกระดานทุกๆ 1 วินาทีแบบเรียลไทม์
-        pollInterval = setInterval(fetchGameState, 1000);
+        // Hybrid Realtime: WebSocket onValue (~50-120ms) + Fallback Polling
+        if (window.BoardGameRealtime) {
+            window.xoRealtimeWatcher = window.BoardGameRealtime.watch('games/xo/' + ROOM_ID, fetchGameState, {
+                fallbackMs: 15000,
+                fastPollMs: 1200,
+                debounceMs: 40
+            });
+        } else {
+            pollInterval = setInterval(fetchGameState, 1000);
+        }
 
     });
 </script>
