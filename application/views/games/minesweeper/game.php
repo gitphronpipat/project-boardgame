@@ -161,6 +161,10 @@ $image_base_url = base_url('application/views/games/minesweeper/image/');
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
             gap: 0.9rem;
+            max-height: 155px;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            padding-right: 4px;
         }
 
         .player-card {

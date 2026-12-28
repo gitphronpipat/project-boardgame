@@ -34,10 +34,9 @@ Verify the `{game_key}` works end-to-end across `application/controllers/Player.
 - `start_lobby_game()`: creates initial room or redirects cleanly with settings.
 - `update_profile()`: migrates `game/{game_key}/{username}` stats when username changes.
 
-## 5. Mobile-First Readiness Check
-- Verify zero fixed `min-width: 500px` popups remain in player/game views (`min-width: min(92vw, 500px)` instead).
-- Verify every game view has `@media (max-width: 576px)` responsive rules, `100dvh` + `safe-area-inset-bottom`, and no `.player-navbar` layout `!important` overrides.
-- Verify any right-click game action has an explicit mobile tap-mode toggle (e.g., `setTouchActionMode` in Minesweeper).
+## 5. Cross-Device Readiness Check (Mobile + PC)
+- **Mobile (`<= 576px`, Touch)**: Verify zero fixed `min-width: 500px` popups remain (`min-width: min(92vw, 500px)` instead), `@media (max-width: 576px)` rules exist, `100dvh` + `safe-area-inset-bottom` are applied, and any right-click game action has an explicit mobile tap-mode toggle (e.g., `setTouchActionMode` in Minesweeper).
+- **Desktop / PC (`>= 992px`, Mouse)**: Verify mouse left-click + right-click (`contextmenu`) work where applicable, `max-width` containers keep boards centered/balanced on wide screens, `:hover` feedback works on pointer devices without getting stuck on touchscreens, and `.player-navbar` is not overridden with `!important`.
 
 ## 6. Known Pitfalls
 - Avoid key mismatches (e.g., `tictactoe` in `menugame.php` vs `xo` in routes/Firebase).

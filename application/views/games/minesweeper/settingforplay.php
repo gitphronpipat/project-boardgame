@@ -6,7 +6,7 @@ defined('BASEPATH') OR exit('No direct script access allowed');
  * ตำแหน่ง: application/views/games/minesweeper/settingforplay.php
  * แสดงผลที่คอลัมน์ซ้ายของหน้า Lobby
  * มีทั้ง:
- * 1) โหมดการเล่น (Game Mode) พร้อมระบบ Smart Lock ตรวจจับจำนวนผู้เล่น 1-4 คน
+ * 1) โหมดการเล่น (Game Mode) พร้อมระบบ Smart Lock ตรวจจับจำนวนผู้เล่น 1-15 คน
  * 2) ระดับความยาก (Difficulty) ง่าย, ปานกลาง, ยาก
  */
 
@@ -325,7 +325,7 @@ $room_id  = isset($room_id) ? $room_id : '';
                     <span class="option-icon">🤝</span>
                     <div class="option-text">
                         <div class="title">ช่วยกันกู้ / กู้เดี่ยว 3 ชีวิต (Co-op)</div>
-                        <div class="sub">มีพลังชีวิตทีม 3 ดวง (3 HP) <span class="mode-req-tag text-success">(เล่นได้ทั้ง 1-4 คน)</span></div>
+                        <div class="sub">มีพลังชีวิตทีม 3 ดวง (3 HP) <span class="mode-req-tag text-success">(เล่นได้ทั้ง 1-15 คน)</span></div>
                     </div>
                 </div>
                 <i class="fas fa-check-circle option-check" id="checkCoop"></i>
@@ -337,10 +337,10 @@ $room_id  = isset($room_id) ? $room_id : '';
                     <span class="option-icon">🌟</span>
                     <div class="option-text">
                         <div class="title">แข่งขันชิงแต้ม (Versus)</div>
-                        <div class="sub">สลับตาเปิดช่อง ปักธงได้แต้ม <span class="mode-req-tag text-warning">(ต้องมีเพื่อน 2-4 คน)</span></div>
+                        <div class="sub">สลับตาเปิดช่อง ปักธงได้แต้ม <span class="mode-req-tag text-warning">(ต้องมีเพื่อน 2-15 คน)</span></div>
                     </div>
                 </div>
-                <span class="lock-status-badge" id="badgeVersusLock"><i class="fas fa-lock"></i> ต้องการเพื่อน 2-4 คน</span>
+                <span class="lock-status-badge" id="badgeVersusLock"><i class="fas fa-lock"></i> ต้องการเพื่อน 2-15 คน</span>
                 <i class="fas fa-check-circle option-check" id="checkVersus"></i>
             </div>
 
@@ -350,10 +350,10 @@ $room_id  = isset($room_id) ? $room_id : '';
                     <span class="option-icon">🚩</span>
                     <div class="option-text">
                         <div class="title">หักเหลี่ยมชิงระเบิด (Flag Hunter)</div>
-                        <div class="sub">แข่งกันหาและเคลียร์ระเบิด <span class="mode-req-tag text-warning">(ต้องมีเพื่อน 2-4 คน)</span></div>
+                        <div class="sub">แข่งกันหาและเคลียร์ระเบิด <span class="mode-req-tag text-warning">(ต้องมีเพื่อน 2-15 คน)</span></div>
                     </div>
                 </div>
-                <span class="lock-status-badge" id="badgeHunterLock"><i class="fas fa-lock"></i> ต้องการเพื่อน 2-4 คน</span>
+                <span class="lock-status-badge" id="badgeHunterLock"><i class="fas fa-lock"></i> ต้องการเพื่อน 2-15 คน</span>
                 <i class="fas fa-check-circle option-check" id="checkHunter"></i>
             </div>
 
@@ -403,7 +403,7 @@ $room_id  = isset($room_id) ? $room_id : '';
     </div>
 
     <div class="sync-hint">
-        <i class="fas fa-sync-alt fa-spin me-1"></i> โหมดจะปลดล็อกอัตโนมัติตามจำนวนผู้เล่นในห้อง (1-4 คน)
+        <i class="fas fa-sync-alt fa-spin me-1"></i> โหมดจะปลดล็อกอัตโนมัติตามจำนวนผู้เล่นในห้อง (1-15 คน)
     </div>
 </div>
 
@@ -427,7 +427,7 @@ function selectPreGameMode(mode) {
                     toast: true,
                     position: 'top',
                     icon: 'info',
-                    title: 'โหมดนี้ต้องมีเพื่อน 2-4 คน!',
+                    title: 'โหมดนี้ต้องมีเพื่อน 2-15 คน!',
                     text: 'กรุณาเชิญเพื่อนเข้าร่วมห้องก่อนเลือกโหมดนี้',
                     showConfirmButton: false,
                     timer: 2000,

@@ -193,6 +193,7 @@ $rezero_image_url = base_url('minesweeper/image/');
             display: flex;
             gap: 10px;
             overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
             padding-bottom: 4px;
         }
 

@@ -169,12 +169,13 @@
             to { transform: rotate(-360deg); }
         }
 
-        /* Players Bar (Top Grid for up to 12 players) */
+        /* Players Bar (Top Grid for up to 15 players) */
         .players-bar-wrapper {
             background: rgba(10, 15, 26, 0.6);
             border-bottom: 1px solid rgba(255, 255, 255, 0.05);
             padding: 10px 16px;
             overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
             white-space: nowrap;
             scrollbar-width: thin;
         }
@@ -830,7 +831,7 @@
         </div>
     </header>
 
-    <!-- Bar แสดงรายชื่อผู้เล่นทั้งหมด (รองรับได้ถึง 12 คน) -->
+    <!-- Bar แสดงรายชื่อผู้เล่นทั้งหมด (รองรับได้ถึง 15 คน) -->
     <div class="players-bar-wrapper">
         <div class="players-bar" id="players-list-bar">
             <div class="text-muted small"><i class="fas fa-spinner fa-spin me-1"></i> กำลังโหลดรายชื่อผู้เล่น...</div>
@@ -1007,7 +1008,7 @@
         <div class="modal-dialog modal-dialog-centered modal-lg">
             <div class="modal-content text-white" style="background: rgba(15, 23, 42, 0.96); border: 1px solid rgba(255,255,255,0.2); border-radius: 20px;">
                 <div class="modal-header border-bottom border-secondary border-opacity-25">
-                    <h5 class="modal-title fw-bold"><i class="fas fa-book-open text-warning me-2"></i>กติกาสากล UNO Online (2-12 คน)</h5>
+                    <h5 class="modal-title fw-bold"><i class="fas fa-book-open text-warning me-2"></i>กติกาสากล UNO Online (2-15 คน)</h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body p-4" style="max-height: 70vh; overflow-y: auto;">
@@ -1306,7 +1307,7 @@
             }, 'json');
         }
 
-        // Render แถบผู้เล่นด้านบน (รองรับสูงสุด 12 คน)
+        // Render แถบผู้เล่นด้านบน (รองรับสูงสุด 15 คน)
         function renderPlayersBar(players, currentPlayer) {
             if (!players || players.length === 0) return;
 

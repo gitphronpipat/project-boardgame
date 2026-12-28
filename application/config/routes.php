@@ -87,6 +87,16 @@ $route['minesweeper/respond_difficulty/(:any)'] = 'minesweeper/respond_difficult
 $route['minesweeper/rematch/(:any)']          = 'minesweeper/rematch/$1';
 $route['minesweeper/leave/(:any)']            = 'minesweeper/leave/$1';
 
+// AI D&D Adventure Routes
+$route['dnd']                                 = 'dnd/index';
+$route['dnd/room/(:any)']                     = 'dnd/room/$1';
+$route['dnd/get_state/(:any)']                = 'dnd/get_state/$1';
+$route['dnd/choose_role/(:any)']              = 'dnd/choose_role/$1';
+$route['dnd/submit_action/(:any)']            = 'dnd/submit_action/$1';
+$route['dnd/resolve_round/(:any)']            = 'dnd/resolve_round/$1';
+$route['dnd/rematch/(:any)']                  = 'dnd/rematch/$1';
+$route['dnd/leave/(:any)']                    = 'dnd/leave/$1';
+
 $route['404_override']       = '';
 $route['translate_uri_dashes'] = FALSE;
 

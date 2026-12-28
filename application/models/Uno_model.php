@@ -16,8 +16,8 @@ class Uno_model extends CI_Model
         $players = array_values(array_unique(array_filter($players)));
         $num_players = count($players);
 
-        // หากผู้เล่นเกิน 6 คน ใช้ 2 สำรับ (216 ใบ) ตามมาตรฐานสากล
-        $deck_count = ($num_players > 6) ? 2 : 1;
+        // หากผู้เล่นเกิน 10 คน ใช้ 3 สำรับ (324 ใบ), เกิน 6 คน ใช้ 2 สำรับ (216 ใบ)
+        $deck_count = ($num_players > 10) ? 3 : (($num_players > 6) ? 2 : 1);
         $deck = $this->generate_deck($deck_count);
 
         // แจกการ์ดให้ผู้เล่นคนละ 7 ใบ

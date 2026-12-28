@@ -217,6 +217,11 @@
                     <i class="fas fa-dice me-2"></i>รายการเกม (<?= count($games) ?>)
                 </button>
             </li>
+            <li class="nav-item">
+                <button class="nav-link" id="ai-tab" data-bs-toggle="tab" data-bs-target="#tab-ai" type="button" role="tab">
+                    <i class="fas fa-robot me-2 text-info"></i>ตั้งค่า AI
+                </button>
+            </li>
         </ul>
 
         <!-- Tabs Content -->
@@ -662,6 +667,106 @@
                 </div>
             </div>
 
+            <!-- TAB 6: ตั้งค่า AI Engine (Local Ollama vs Gemini Cloud) -->
+            <?php $ai = isset($ai_settings) ? $ai_settings : ['provider' => 'gemini', 'gemini_model' => 'gemini-3.5-flash-lite', 'ollama_url' => 'http://localhost:11434', 'ollama_model' => 'llama3.2', 'has_env_key' => false, 'has_saved_key' => false]; ?>
+            <div class="tab-pane fade" id="tab-ai" role="tabpanel">
+                <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                    <div>
+                        <h5 class="text-white mb-0"><i class="fas fa-robot text-info me-2"></i>ตั้งค่า AI ประจำระบบ (ใช้กับเกม AI D&amp;D และเกม AI อื่นๆ)</h5>
+                        <small class="text-muted">แอดมินสามารถสลับระหว่าง Gemini Cloud, Local AI (Ollama) หรือโหมด Offline ได้ทันที</small>
+                    </div>
+                    <button type="button" class="btn btn-outline-info btn-sm rounded-pill px-3" id="btnTestAi" onclick="testAiConnection()">
+                        <i class="fas fa-plug me-1"></i>ทดสอบการเชื่อมต่อ AI
+                    </button>
+                </div>
+
+                <div id="aiTestResult" class="alert d-none mb-3"></div>
+
+                <form action="<?= base_url('home/save_ai_settings') ?>" method="post">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label text-white fw-bold">เลือกผู้ให้บริการ AI (Active Provider)</label>
+                            <div class="row g-2">
+                                <div class="col-12 col-md-4">
+                                    <label class="d-block p-3 rounded-3 h-100" style="background: rgba(99,102,241,0.12); border: 1px solid rgba(99,102,241,0.35); cursor: pointer;">
+                                        <input type="radio" name="provider" value="gemini" <?= $ai['provider'] === 'gemini' ? 'checked' : '' ?> class="form-check-input me-2">
+                                        <strong class="text-white">☁️ Gemini AI (Cloud)</strong>
+                                        <div class="small text-muted mt-1">แนะนำสำหรับ Vercel &amp; มือถือ ใช้งานได้ 24 ชม.</div>
+                                    </label>
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <label class="d-block p-3 rounded-3 h-100" style="background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.3); cursor: pointer;">
+                                        <input type="radio" name="provider" value="ollama" <?= $ai['provider'] === 'ollama' ? 'checked' : '' ?> class="form-check-input me-2">
+                                        <strong class="text-white">💻 Local AI (Ollama)</strong>
+                                        <div class="small text-muted mt-1">ฟรีไม่จำกัด Token (ต้องรันบน Localhost หรือ Tunnel)</div>
+                                    </label>
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <label class="d-block p-3 rounded-3 h-100" style="background: rgba(148,163,184,0.1); border: 1px solid rgba(148,163,184,0.3); cursor: pointer;">
+                                        <input type="radio" name="provider" value="offline" <?= $ai['provider'] === 'offline' ? 'checked' : '' ?> class="form-check-input me-2">
+                                        <strong class="text-white">🎲 Offline Story Engine</strong>
+                                        <div class="small text-muted mt-1">ไม่เรียก AI ภายนอก ใช้ระบบสุ่มเหตุการณ์ใน PHP</div>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Gemini Config -->
+                        <div class="col-12 col-md-6">
+                            <div class="p-3 rounded-3 h-100" style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08);">
+                                <h6 class="text-info mb-3"><i class="fas fa-cloud me-1"></i>ตั้งค่า Gemini AI</h6>
+                                <div class="mb-3">
+                                    <label class="form-label text-white small">Gemini Model</label>
+                                    <input type="text" name="gemini_model" class="form-control form-control-dark" value="<?= htmlspecialchars($ai['gemini_model']) ?>" placeholder="gemini-3.5-flash-lite">
+                                </div>
+                                <div class="mb-2">
+                                    <label class="form-label text-white small">
+                                        Gemini API Key (ใส่หลาย Key คั่นด้วย <code>,</code> เพื่อสลับอัตโนมัติ)
+                                        <?php if (!empty($ai['has_env_key'])): ?>
+                                            <span class="badge bg-success ms-1">มี Env Key แล้ว</span>
+                                        <?php endif; ?>
+                                        <?php if (!empty($ai['has_saved_key'])): ?>
+                                            <span class="badge bg-primary ms-1">บันทึกในระบบแล้ว</span>
+                                        <?php endif; ?>
+                                    </label>
+                                    <input type="password" name="gemini_api_key" class="form-control form-control-dark" placeholder="เว้นว่างไว้ถ้าไม่ต้องการเปลี่ยน Key เดิม">
+                                </div>
+                                <?php if (!empty($ai['has_saved_key'])): ?>
+                                <div class="form-check mt-2">
+                                    <input class="form-check-input" type="checkbox" name="clear_gemini_key" value="1" id="clearGeminiKey">
+                                    <label class="form-check-label small text-warning" for="clearGeminiKey">ล้าง API Key ที่บันทึกไว้ในระบบ</label>
+                                </div>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+
+                        <!-- Ollama Config -->
+                        <div class="col-12 col-md-6">
+                            <div class="p-3 rounded-3 h-100" style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08);">
+                                <h6 class="text-success mb-3"><i class="fas fa-desktop me-1"></i>ตั้งค่า Local AI (Ollama)</h6>
+                                <div class="mb-3">
+                                    <label class="form-label text-white small">Ollama Base URL</label>
+                                    <input type="text" name="ollama_url" class="form-control form-control-dark" value="<?= htmlspecialchars($ai['ollama_url']) ?>" placeholder="http://localhost:11434">
+                                </div>
+                                <div class="mb-2">
+                                    <label class="form-label text-white small">Ollama Model Name</label>
+                                    <input type="text" name="ollama_model" class="form-control form-control-dark" value="<?= htmlspecialchars($ai['ollama_model']) ?>" placeholder="llama3.2">
+                                </div>
+                                <div class="small text-warning mt-2">
+                                    <i class="fas fa-triangle-exclamation me-1"></i> Localhost ใช้ได้เฉพาะเมื่อเปิดเว็บบนเครื่องตัวเอง ถ้าใช้บน Vercel ต้องต่อผ่าน URL ที่เข้าถึงจากอินเทอร์เน็ตได้
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-12 text-end">
+                            <button type="submit" class="btn btn-primary rounded-pill px-4">
+                                <i class="fas fa-save me-1"></i>บันทึกการตั้งค่า AI
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+
         </div>
     </div>
 </div>
@@ -835,6 +940,29 @@ function loadGameWinStats(gameKey) {
         $('#stats_tbody').html(html);
     }, 'json').fail(function() {
         $('#stats_tbody').html('<tr><td colspan="6" class="text-center py-4 text-danger">เกิดข้อผิดพลาดในการโหลดสถิติ</td></tr>');
+    });
+}
+
+function testAiConnection() {
+    const btn = $('#btnTestAi');
+    const box = $('#aiTestResult');
+    btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i>กำลังทดสอบ...');
+    box.removeClass('d-none alert-success alert-danger alert-warning').addClass('alert-info').html('กำลังส่งคำขอทดสอบไปยัง AI...');
+
+    $.get('<?= base_url('home/test_ai_connection') ?>', function(res) {
+        btn.prop('disabled', false).html('<i class="fas fa-plug me-1"></i>ทดสอบการเชื่อมต่อ AI');
+        if (res && res.ok) {
+            box.removeClass('alert-info').addClass('alert-success').html(
+                `<strong><i class="fas fa-check-circle me-1"></i>เชื่อมต่อสำเร็จ!</strong> Provider: <code>${res.provider}</code> | ความเร็ว: <b>${res.latency_ms} ms</b>`
+            );
+        } else {
+            box.removeClass('alert-info').addClass('alert-warning').html(
+                `<strong><i class="fas fa-exclamation-triangle me-1"></i>ไม่พร้อมใช้งาน (${res ? res.provider : '-'})</strong>: ${res && res.error ? res.error : 'ไม่สามารถเชื่อมต่อได้'} (ระบบเกมจะสลับใช้ Offline Story Engine อัตโนมัติ)`
+            );
+        }
+    }, 'json').fail(function() {
+        btn.prop('disabled', false).html('<i class="fas fa-plug me-1"></i>ทดสอบการเชื่อมต่อ AI');
+        box.removeClass('alert-info').addClass('alert-danger').html('เกิดข้อผิดพลาดในการเรียกเซิร์ฟเวอร์');
     });
 }
 </script>

@@ -61,8 +61,8 @@ class Minesweeper extends CI_Controller
             if (!isset($room['knockouts']) || !is_array($room['knockouts'])) {
                 $room['knockouts'] = [];
             }
-            // ถ้ามีห้องอยู่แล้ว และผู้เล่นยังไม่อยู่ในรายชื่อผู้เล่น ให้เพิ่มเข้าห้องถ้ายังไม่เต็ม (สูงสุด 4 คน)
-            if (!in_array($username, $room['players']) && count($room['players']) < 4) {
+            // ถ้ามีห้องอยู่แล้ว และผู้เล่นยังไม่อยู่ในรายชื่อผู้เล่น ให้เพิ่มเข้าห้องถ้ายังไม่เต็ม (สูงสุด 15 คน)
+            if (!in_array($username, $room['players']) && count($room['players']) < 15) {
                 $room['players'][] = $username;
                 $room['scores'][$username] = 0;
                 $room['knockouts'][$username] = false;

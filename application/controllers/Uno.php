@@ -53,7 +53,7 @@ class Uno extends CI_Controller
         } else {
             // ถ้ามีห้องอยู่แล้ว และผู้เล่นยังไม่อยู่ในรายชื่อ (กรณีเข้ามาทีหลังและเกมยังไม่เริ่ม)
             $players = isset($room['players']) && is_array($room['players']) ? $room['players'] : [];
-            if (!in_array($username, $players) && count($players) < 12 && isset($room['status']) && $room['status'] === 'waiting') {
+            if (!in_array($username, $players) && count($players) < 15 && isset($room['status']) && $room['status'] === 'waiting') {
                 $players[] = $username;
                 $room['players'] = $players;
                 $this->firebase_lib->update('games/uno', $room_id, ['players' => $players]);

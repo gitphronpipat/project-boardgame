@@ -23,6 +23,7 @@ class Home extends CI_Controller
         $this->load->model('Admin_model', 'admin');
         $this->load->model('Game_model', 'game');
         $this->load->library('firebase_lib');
+        $this->load->library('ai_lib');
     }
 
     /**
@@ -157,6 +158,7 @@ class Home extends CI_Controller
             'invites'            => $invites_raw,
             'chats'              => $chats_raw,
             'games'              => $games,
+            'ai_settings'        => $this->ai_lib->get_settings(),
             'stats'              => [
                 'total_users'     => count($all_users),
                 'admin_count'     => $admin_count,
@@ -441,5 +443,63 @@ class Home extends CI_Controller
         return $this->output
             ->set_content_type('application/json')
             ->set_output(json_encode(array_values($list)));
+    }
+
+    // ============================================================
+    //  AI Engine Settings (เลือก Local Ollama vs Gemini Cloud)
+    // ============================================================
+
+    /**
+     * บันทึกการตั้งค่า AI (Provider, Model, Endpoint, API Key) ลง Firebase
+     */
+    public function save_ai_settings()
+    {
+        if ($this->input->method() === 'post') {
+            $provider     = $this->input->post('provider');
+            $gemini_model = trim((string)$this->input->post('gemini_model'));
+            $gemini_key   = trim((string)$this->input->post('gemini_api_key'));
+            $clear_key    = $this->input->post('clear_gemini_key') === '1';
+            $ollama_url   = trim((string)$this->input->post('ollama_url'));
+            $ollama_model = trim((string)$this->input->post('ollama_model'));
+
+            if (!in_array($provider, ['gemini', 'ollama', 'offline'], true)) {
+                $provider = 'gemini';
+            }
+
+            $existing = $this->firebase_lib->get_by_key('settings', 'ai');
+            $saved_key = (is_array($existing) && !empty($existing['gemini_api_key'])) ? $existing['gemini_api_key'] : '';
+
+            if ($clear_key) {
+                $saved_key = '';
+            } elseif ($gemini_key !== '') {
+                $saved_key = $gemini_key;
+            }
+
+            $payload = [
+                'provider'       => $provider,
+                'gemini_model'   => $gemini_model !== '' ? $gemini_model : 'gemini-3.5-flash-lite',
+                'gemini_api_key' => $saved_key,
+                'ollama_url'     => $ollama_url !== '' ? rtrim($ollama_url, '/') : 'http://localhost:11434',
+                'ollama_model'   => $ollama_model !== '' ? $ollama_model : 'llama3.2',
+                'updated_at'     => time(),
+                'updated_by'     => $this->session->userdata('username'),
+            ];
+
+            $this->firebase_lib->set('settings', 'ai', $payload);
+            $this->session->set_flashdata('result', 'true');
+            $this->session->set_flashdata('message', 'บันทึกการตั้งค่า AI (' . strtoupper($provider) . ') สำเร็จ');
+        }
+        redirect('home');
+    }
+
+    /**
+     * ทดสอบการเชื่อมต่อ AI ปัจจุบัน (AJAX)
+     */
+    public function test_ai_connection()
+    {
+        $res = $this->ai_lib->test_connection();
+        return $this->output
+            ->set_content_type('application/json')
+            ->set_output(json_encode($res));
     }
 }
