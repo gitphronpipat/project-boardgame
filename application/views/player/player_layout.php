@@ -1,13 +1,7 @@
 <!DOCTYPE html>
 <html lang="th">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
-    <script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5/dist/js/bootstrap.bundle.min.js"></script>
+<?php $this->load->view('player/components/game_head', ['title' => $title]); ?>
 
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -131,8 +125,6 @@
             .game-card .game-icon { font-size: 2.2rem; }
         }
     </style>
-
-    <title><?php echo $title; ?></title>
 </head>
 <body>
 
@@ -269,7 +261,7 @@ function loadRankingStats(gameKey) {
 </script>
 
 <!-- Global Widgets: Presence, Invites, and Chat -->
-<?php $this->load->view('player/global_widget'); ?>
+<?php $this->load->view('player/components/game_footer'); ?>
 
 </body>
 </html>

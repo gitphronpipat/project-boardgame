@@ -9,7 +9,8 @@
 <style>
     /* Big Popup iziToast Custom Styles */
     .big-popup {
-        min-width: 500px !important;
+        min-width: min(92vw, 500px) !important;
+        max-width: 94vw !important;
         min-height: 200px !important;
         padding: 28px 36px !important;
         border-radius: 24px !important;
@@ -21,6 +22,30 @@
         justify-content: center !important;
         align-items: center !important;
         text-align: center !important;
+    }
+
+    @media (max-width: 576px) {
+        .big-popup {
+            min-height: 150px !important;
+            padding: 18px 16px !important;
+            border-radius: 18px !important;
+        }
+        .big-popup .iziToast-icon {
+            font-size: 38px !important;
+            height: 38px !important;
+            margin-bottom: 10px !important;
+        }
+        .big-popup .iziToast-title {
+            font-size: 20px !important;
+            line-height: 28px !important;
+        }
+        .big-popup .iziToast-message {
+            font-size: 15px !important;
+            line-height: 22px !important;
+        }
+        #globalChatInput, #editProfileModal input {
+            font-size: 16px !important;
+        }
     }
 
     .big-popup .iziToast-body {

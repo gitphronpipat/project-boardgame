@@ -19,7 +19,8 @@
 
         /* Big Popup iziToast Custom Styles as requested */
         .big-popup {
-            min-width: 500px !important;
+            min-width: min(92vw, 500px) !important;
+            max-width: 94vw !important;
             min-height: 200px !important;
             padding: 28px 36px !important;
             border-radius: 24px !important;
@@ -494,7 +495,7 @@
         .player-hand-container {
             background: rgba(15, 23, 42, 0.95);
             border-top: 1px solid rgba(255, 255, 255, 0.1);
-            padding: 14px 20px 20px 20px;
+            padding: 14px 20px calc(20px + env(safe-area-inset-bottom)) 20px;
             width: 100%;
             z-index: 50;
             box-shadow: 0 -10px 25px rgba(0, 0, 0, 0.5);
@@ -514,8 +515,21 @@
             max-width: 1100px;
             margin: 0 auto;
             overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
             padding: 15px 10px;
             scrollbar-width: thin;
+        }
+
+        .uno-card, .btn-uno-action, .btn-call-uno, .color-choice-btn {
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        @media (hover: none) {
+            .cards-flex .uno-card:hover {
+                transform: none !important;
+                animation: none !important;
+            }
         }
 
         .cards-flex {
@@ -718,7 +732,7 @@
 
         @media (max-width: 480px) {
             .game-header {
-                padding: 0.4rem 0.5rem;
+                padding: 0.3rem 0.5rem;
             }
             .uno-badge-logo {
                 font-size: 1.2rem;
@@ -774,7 +788,16 @@
 </head>
 <body>
 
-    <!-- Header Navigation (Responsive for Mobile & All Devices) -->
+<!-- Unified Dynamic Navbar -->
+<?php $this->load->view('player/components/navbar', [
+    'nav_mode'   => 'in_game',
+    'game_name'  => 'UNO',
+    'room_id'    => $room_id,
+    'leave_url'  => base_url('uno/leave/' . $room_id),
+    'user_stats' => isset($user_stats) ? $user_stats : null,
+]); ?>
+
+    <!-- Header HUD Bar (Responsive for Mobile & All Devices) -->
     <header class="game-header">
         <div class="game-brand">
             <span class="uno-badge-logo">UNO!</span>
@@ -800,12 +823,9 @@
                 </span>
             </div>
 
-            <!-- กติกา & ออกจากห้อง -->
+            <!-- กติกา -->
             <button class="btn btn-sm btn-outline-light rounded-pill px-2 px-sm-3" data-bs-toggle="modal" data-bs-target="#unoRulesModal" title="กติกาการเล่น">
                 <i class="fas fa-book-open"></i><span class="d-none d-sm-inline ms-1">กติกา</span>
-            </button>
-            <button class="btn btn-sm btn-danger rounded-pill px-2 px-sm-3" onclick="confirmLeaveGame()" title="ออกจากเกม">
-                <i class="fas fa-door-open"></i><span class="d-none d-sm-inline ms-1">ออก</span>
             </button>
         </div>
     </header>
@@ -1664,5 +1684,6 @@
             return $('<div>').text(text).html();
         }
     </script>
+<?php $this->load->view('player/components/game_footer'); ?>
 </body>
 </html>

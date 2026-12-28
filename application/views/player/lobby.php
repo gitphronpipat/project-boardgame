@@ -1,16 +1,7 @@
 <!DOCTYPE html>
 <html lang="th">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet">
-    <script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5/dist/js/bootstrap.bundle.min.js"></script>
-    <!-- iziToast -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/izitoast/dist/css/iziToast.min.css">
-    <script src="https://cdn.jsdelivr.net/npm/izitoast/dist/js/iziToast.min.js"></script>
+<?php $this->load->view('player/components/game_head', ['title' => $title]); ?>
 
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -219,8 +210,6 @@
             }
         }
     </style>
-
-    <title><?= $title ?></title>
 </head>
 <body>
 
@@ -234,24 +223,7 @@
 ]); ?>
 
 <!-- Notify -->
-<?php
-$result = $this->session->flashdata('result');
-$message = $this->session->flashdata('message');
-$titles_map = ['true' => 'สำเร็จ', 'false' => 'ไม่สำเร็จ', 'duplicate' => 'ไม่สำเร็จ'];
-$icons = ['true' => 'success', 'false' => 'error', 'duplicate' => 'warning'];
-?>
-<?php if ($result && isset($icons[$result])): ?>
-<script>
-    document.addEventListener("DOMContentLoaded", function () {
-        iziToast.<?= $icons[$result] ?>({
-            title: '<?= $titles_map[$result] ?>',
-            message: '<?= addslashes($message) ?>',
-            position: 'topRight',
-            timeout: 3000,
-        });
-    });
-</script>
-<?php endif; ?>
+<?php $this->load->view('theme/notify'); ?>
 
 <?php
 $pregame_view = 'games/' . $game_key . '/settingforplay';
@@ -286,10 +258,6 @@ $has_pregame = file_exists(APPPATH . 'views/' . $pregame_view . '.php');
                     $player_parts = explode('-', $players_raw);
                     $min_players = (isset($player_parts[0]) && is_numeric($player_parts[0])) ? (int) $player_parts[0] : 2;
                     $max_players = (isset($player_parts[1]) && is_numeric($player_parts[1])) ? (int) $player_parts[1] : $min_players;
-                    if ($game_key === 'minesweeper') {
-                        $min_players = 1;
-                        $max_players = 4;
-                    }
                     ?>
                     <h5 id="lobby-count-text"><i class="fas fa-users me-1"></i>ผู้เล่นในห้อง (<span id="current-players-count">1</span>/<?= $max_players ?>)</h5>
 
@@ -658,7 +626,7 @@ $has_pregame = file_exists(APPPATH . 'views/' . $pregame_view . '.php');
 </script>
 
 <!-- Global Widgets -->
-<?php $this->load->view('player/global_widget'); ?>
+<?php $this->load->view('player/components/game_footer'); ?>
 
 </body>
 </html>

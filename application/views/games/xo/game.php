@@ -11,7 +11,7 @@
     <!-- iziToast -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/izitoast/dist/css/iziToast.min.css">
     <script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/izitoast/dist/js/iziToast.min.js"></script>
 
     <style>
@@ -19,7 +19,8 @@
 
         /* Big Popup iziToast Custom Styles */
         .big-popup {
-            min-width: 500px !important;
+            min-width: min(92vw, 500px) !important;
+            max-width: 94vw !important;
             min-height: 200px !important;
             padding: 28px 36px !important;
             border-radius: 24px !important;
@@ -90,6 +91,7 @@
             background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
             min-height: 100vh;
             min-height: 100dvh;
+            padding-bottom: env(safe-area-inset-bottom);
             color: #e0e0e0;
             display: flex;
             flex-direction: column;
@@ -416,7 +418,7 @@
 </div>
 
 <!-- Global Widgets (Presence, Invites, Chat) -->
-<?php $this->load->view('player/global_widget'); ?>
+<?php $this->load->view('player/components/game_footer'); ?>
 
 <script>
     const ROOM_ID = '<?= $room_id ?>';

@@ -85,10 +85,10 @@ class Player extends CI_Controller
             // ตรวจสอบสถานะห้อง
             $existing_lobby = $this->firebase_lib->get_by_key('lobbies', $room_id);
             if (!$existing_lobby) {
-                // 1. ตรวจสอบว่ามีห้องใน games/xo อยู่หรือไม่ (กรณีเพื่อนกดรับคำเชิญจากในเกม OX โดยตรง)
-                $xo_room = $this->firebase_lib->get_by_key('games/xo', $room_id);
-                if ($xo_room) {
-                    redirect('xo/room/' . $room_id);
+                // 1. ตรวจสอบว่ามีห้องเกมเปิดเล่นอยู่แล้วหรือไม่แบบ Dynamic
+                $active = $this->game->find_active_room($this->firebase_lib, $room_id, $game_key);
+                if ($active) {
+                    redirect($active['route'] . '/room/' . $room_id);
                     return;
                 }
 
@@ -120,7 +120,7 @@ class Player extends CI_Controller
         ]);
 
         // ดึงสถิติของฉันในเกมนี้ (ชนะ, เล่น)
-        $score_key = ($game_key === 'tictactoe') ? 'xo' : $game_key;
+        $score_key = $this->game->get_firebase_key($game_key);
         $user_stats = $this->firebase_lib->get_by_key('game/' . $score_key, $username);
         if (empty($user_stats) && $game_key === 'tictactoe') {
             $user_stats = $this->firebase_lib->get_by_key('game/tictactoe', $username);
@@ -383,16 +383,10 @@ class Player extends CI_Controller
                 $game_key = ($invite['game_key'] === 'xo') ? 'tictactoe' : $invite['game_key'];
                 $target_room_id = $invite['room_id'];
 
-                // ตรวจสอบว่าห้องนี้เปิดเล่นอยู่ใน games/xo, games/uno หรือ games/minesweeper แล้วหรือไม่
-                $xo_room = $this->firebase_lib->get_by_key('games/xo', $target_room_id);
-                $uno_room = $this->firebase_lib->get_by_key('games/uno', $target_room_id);
-                $minesweeper_room = $this->firebase_lib->get_by_key('games/minesweeper', $target_room_id);
-                if ($xo_room) {
-                    $redirect_url = base_url('xo/room/' . $target_room_id);
-                } else if ($uno_room) {
-                    $redirect_url = base_url('uno/room/' . $target_room_id);
-                } else if ($minesweeper_room) {
-                    $redirect_url = base_url('minesweeper/room/' . $target_room_id);
+                // ตรวจสอบว่าห้องนี้เปิดเล่นอยู่ใน games/{fb_key} แล้วหรือไม่แบบ Dynamic
+                $active = $this->game->find_active_room($this->firebase_lib, $target_room_id, $game_key);
+                if ($active) {
+                    $redirect_url = base_url($active['route'] . '/room/' . $target_room_id);
                 } else {
                     $lobby = $this->firebase_lib->get_by_key('lobbies', $target_room_id);
                     if ($lobby && isset($lobby['status']) && $lobby['status'] === 'started' && !empty($lobby['redirect_url'])) {
@@ -436,28 +430,12 @@ class Player extends CI_Controller
         $lobby = $this->firebase_lib->get_by_key('lobbies', $room_id);
 
         if (!$lobby) {
-            // ตรวจสอบว่าโฮสต์กดเริ่มเกมและห้องเปลี่ยนเป็นเกม OX หรือ UNO แล้วหรือยัง
-            $xo_room = $this->firebase_lib->get_by_key('games/xo', $room_id);
-            if ($xo_room) {
+            // ตรวจสอบว่าโฮสต์กดเริ่มเกมและเปิดห้องเกมใน Firebase แล้วหรือยังแบบ Dynamic
+            $active = $this->game->find_active_room($this->firebase_lib, $room_id, $this->input->get('game_key'));
+            if ($active) {
                 return $this->output->set_content_type('application/json')->set_output(json_encode([
                     'status'       => 'started',
-                    'redirect_url' => base_url('xo/room/' . $room_id),
-                ]));
-            }
-
-            $uno_room = $this->firebase_lib->get_by_key('games/uno', $room_id);
-            if ($uno_room) {
-                return $this->output->set_content_type('application/json')->set_output(json_encode([
-                    'status'       => 'started',
-                    'redirect_url' => base_url('uno/room/' . $room_id),
-                ]));
-            }
-
-            $minesweeper_room = $this->firebase_lib->get_by_key('games/minesweeper', $room_id);
-            if ($minesweeper_room) {
-                return $this->output->set_content_type('application/json')->set_output(json_encode([
-                    'status'       => 'started',
-                    'redirect_url' => base_url('minesweeper/room/' . $room_id),
+                    'redirect_url' => base_url($active['route'] . '/room/' . $room_id),
                 ]));
             }
 
@@ -507,10 +485,9 @@ class Player extends CI_Controller
             $this->load->library('firebase_lib');
             $lobby = $this->firebase_lib->get_by_key('lobbies', $room_id);
             if ($lobby) {
-                // ถ้าเกมเริ่มแล้ว (status === 'started') หรือห้องเกมกำลังเล่นอยู่ใน games/uno / games/xo ห้ามลบห้องเด็ดขาด!
-                $uno_room = $this->firebase_lib->get_by_key('games/uno', $room_id);
-                $xo_room  = $this->firebase_lib->get_by_key('games/xo', $room_id);
-                if ((isset($lobby['status']) && $lobby['status'] === 'started') || $uno_room || $xo_room) {
+                // ถ้าเกมเริ่มแล้ว (status === 'started') หรือห้องเกมกำลังเล่นอยู่ใน games/{fb_key} ห้ามลบห้องเด็ดขาด!
+                $active_room = $this->game->find_active_room($this->firebase_lib, $room_id, isset($lobby['game_key']) ? $lobby['game_key'] : null);
+                if ((isset($lobby['status']) && $lobby['status'] === 'started') || $active_room) {
                     if ($this->input->is_ajax_request()) {
                         return $this->output->set_content_type('application/json')->set_output(json_encode(['status' => 'ok']));
                     }
@@ -595,19 +572,15 @@ class Player extends CI_Controller
             $host = isset($lobby['host']) ? $lobby['host'] : $current_user;
             $guest = (count($players) > 1) ? $players[1] : null;
 
-            // กำหนด URL ของเกมที่จะเล่น
+            // กำหนด URL ของเกมที่จะเล่นแบบ Dynamic จาก Registry
             $game_key = isset($lobby['game_key']) ? $lobby['game_key'] : 'tictactoe';
-            if ($game_key === 'uno') {
-                $redirect_url = base_url('uno/room/' . $room_id);
-            } else if ($game_key === 'tictactoe' || $game_key === 'xo') {
-                $redirect_url = base_url('xo/room/' . $room_id);
-            } else if ($game_key === 'minesweeper') {
+            $route    = $this->game->get_route_slug($game_key);
+            $redirect_url = base_url($route . '/room/' . $room_id);
+            if ($game_key === 'minesweeper') {
                 $lobby_settings = (isset($lobby['settings']) && is_array($lobby['settings'])) ? $lobby['settings'] : [];
                 $post_theme = $this->input->post('theme');
                 $theme = !empty($post_theme) ? $post_theme : (isset($lobby_settings['theme']) ? $lobby_settings['theme'] : 'classic');
-                $redirect_url = base_url('minesweeper/room/' . $room_id . '?theme=' . $theme);
-            } else {
-                $redirect_url = base_url('player/lobby/' . $game_key . '/' . $room_id);
+                $redirect_url .= '?theme=' . $theme;
             }
 
             // ถ้าเป็นเกม OX ให้สร้างห้องเกม games/xo/{room_id} ใน Firebase รอไว้ล่วงหน้าทันที
@@ -901,8 +874,8 @@ class Player extends CI_Controller
                 'last_active' => time(),
             ]);
 
-            // 3. ย้ายสถิติเกมทั้งหมด (xo, chess, othello, ฯลฯ)
-            $game_keys = ['xo', 'tictactoe', 'chess', 'othello', 'connect4'];
+            // 3. ย้ายสถิติเกมทั้งหมดในระบบแบบ Dynamic (ครอบคลุมทุกเกม)
+            $game_keys = $this->game->get_all_firebase_keys();
             foreach ($game_keys as $gkey) {
                 $stat = $this->firebase_lib->get_by_key('game/' . $gkey, $current_user);
                 if ($stat && is_array($stat)) {

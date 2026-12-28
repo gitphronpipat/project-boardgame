@@ -57,25 +57,10 @@ $rezero_image_url = base_url('minesweeper/image/');
             --accent-gold: #f59e0b;
         }
 
-        /* Navbar Layout Fix */
+        /* Navbar Theme Override (preserve mobile responsive layout) */
         .player-navbar {
-            display: flex !important;
-            justify-content: space-between !important;
-            align-items: center !important;
-            flex-wrap: wrap !important;
-            gap: 12px !important;
-            padding: 0.65rem 1.4rem !important;
-            width: 100% !important;
             background: rgba(15, 6, 25, 0.92) !important;
             border-bottom: 1px solid rgba(168, 85, 247, 0.25) !important;
-        }
-        .player-navbar > div {
-            display: flex !important;
-            align-items: center !important;
-            flex-wrap: wrap !important;
-        }
-        .player-navbar a {
-            text-decoration: none !important;
         }
 
         * {
@@ -89,6 +74,8 @@ $rezero_image_url = base_url('minesweeper/image/');
             background: radial-gradient(circle at 50% 15%, #2e0854 0%, #08030f 75%, #000000 100%);
             color: #f8fafc;
             min-height: 100vh;
+            min-height: 100dvh;
+            padding-bottom: env(safe-area-inset-bottom);
             display: flex;
             flex-direction: column;
             overflow-x: hidden;
@@ -363,6 +350,19 @@ $rezero_image_url = base_url('minesweeper/image/');
             box-shadow: inset 0 3px 12px rgba(0, 0, 0, 0.9);
         }
 
+        .ms-board-scroll {
+            max-width: 100%;
+            max-height: 62dvh;
+            overflow: auto;
+            -webkit-overflow-scrolling: touch;
+            touch-action: pan-x pan-y;
+            border-radius: 10px;
+            background: #090310;
+            border: 2px solid #2d1245;
+            padding: 8px;
+            box-shadow: inset 0 3px 12px rgba(0, 0, 0, 0.9);
+        }
+
         /* Mine Grid */
         .ms-grid {
             display: grid;
@@ -371,8 +371,8 @@ $rezero_image_url = base_url('minesweeper/image/');
         }
 
         .ms-cell {
-            width: 36px;
-            height: 36px;
+            width: var(--ms-cell-size, 36px);
+            height: var(--ms-cell-size, 36px);
             background: var(--cell-hidden);
             border: 1px solid rgba(168, 85, 247, 0.2);
             border-radius: 6px;
@@ -386,7 +386,122 @@ $rezero_image_url = base_url('minesweeper/image/');
             transition: background 0.15s, transform 0.1s;
             -webkit-touch-callout: none;
             -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
             user-select: none;
+            touch-action: manipulation;
+        }
+
+        /* Mobile Tap Mode Toggle Bar */
+        .mobile-mode-toggle {
+            display: flex;
+            gap: 8px;
+            width: 100%;
+            margin-bottom: 0.75rem;
+        }
+        .btn-mode-toggle {
+            flex: 1;
+            padding: 0.55rem 0.75rem;
+            border-radius: 10px;
+            border: 1.5px solid rgba(168, 85, 247, 0.25);
+            background: rgba(15, 6, 25, 0.8);
+            color: #cbd5e1;
+            font-family: 'Prompt', sans-serif;
+            font-size: 0.85rem;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            cursor: pointer;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+            transition: all 0.2s ease;
+        }
+        .btn-mode-toggle.active[data-mode="reveal"] {
+            background: linear-gradient(135deg, rgba(168, 85, 247, 0.35), rgba(59, 130, 246, 0.3));
+            border-color: #c084fc;
+            color: #ffffff;
+            box-shadow: 0 0 12px rgba(168, 85, 247, 0.45);
+        }
+        .btn-mode-toggle.active[data-mode="flag"] {
+            background: linear-gradient(135deg, rgba(225, 29, 72, 0.4), rgba(245, 158, 11, 0.28));
+            border-color: #f43f5e;
+            color: #ffffff;
+            box-shadow: 0 0 12px rgba(244, 63, 94, 0.45);
+        }
+
+        @media (max-width: 576px) {
+            .ms-wrapper {
+                padding: 0.5rem;
+                gap: 0.65rem;
+            }
+            .ms-top-bar {
+                padding: 0.55rem 0.75rem;
+                gap: 0.5rem;
+                border-radius: 12px;
+            }
+            .ms-room-info {
+                flex-wrap: wrap;
+                gap: 0.4rem;
+            }
+            .ms-controls {
+                width: 100%;
+                justify-content: space-between;
+                flex-wrap: wrap;
+                gap: 0.4rem;
+            }
+            .btn-ms {
+                padding: 0.4rem 0.7rem;
+                font-size: 0.78rem;
+            }
+            .ms-players-strip {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 0.5rem;
+            }
+            .player-card {
+                padding: 0.5rem 0.65rem;
+            }
+            .player-avatar {
+                width: 32px;
+                height: 32px;
+                font-size: 0.85rem;
+            }
+            .player-name {
+                font-size: 0.8rem;
+            }
+            .player-score {
+                font-size: 1.05rem;
+            }
+            .ms-frame {
+                padding: 0.6rem;
+                width: 100%;
+                border-width: 3px;
+                border-radius: 14px;
+            }
+            .ms-header-panel {
+                padding: 0.45rem 0.6rem;
+                margin-bottom: 0.7rem;
+            }
+            .led-display {
+                font-size: 1.45rem;
+                min-width: 64px;
+                letter-spacing: 2px;
+                padding: 0.15rem 0.4rem;
+            }
+            .face-btn {
+                width: 46px;
+                height: 46px;
+                font-size: 1.6rem;
+            }
+            .ms-cell {
+                font-size: 1rem;
+                border-radius: 5px;
+            }
+            .ms-log-container {
+                max-height: 100px;
+                font-size: 0.76rem;
+                padding: 0.65rem 0.8rem;
+            }
         }
 
         .ms-cell:hover:not(.revealed) {
@@ -744,6 +859,16 @@ $rezero_image_url = base_url('minesweeper/image/');
             </div>
 
             <div title="เวลาเล่น (วินาที)" class="led-display" id="timerLed">000</div>
+        </div>
+
+        <!-- Mobile Tap Mode Toggle -->
+        <div class="mobile-mode-toggle">
+            <button type="button" class="btn-mode-toggle active" id="btnModeReveal" data-mode="reveal" onclick="setTouchActionMode('reveal')">
+                <i class="fas fa-hammer text-info"></i> <span>แตะเพื่อเปิดช่อง</span>
+            </button>
+            <button type="button" class="btn-mode-toggle" id="btnModeFlag" data-mode="flag" onclick="setTouchActionMode('flag')">
+                <i class="fas fa-flag text-danger"></i> <span>แตะเพื่อปักธง 🚩</span>
+            </button>
         </div>
 
         <!-- Board Grid Container -->
@@ -1538,13 +1663,32 @@ function updateFaceView() {
     faceBtn.innerHTML = getAssetHtml(faceSlot, 'face-img', defaultEmoji);
 }
 
+let touchActionMode = 'reveal';
+function setTouchActionMode(mode) {
+    touchActionMode = mode === 'flag' ? 'flag' : 'reveal';
+    const btnReveal = document.getElementById('btnModeReveal');
+    const btnFlag   = document.getElementById('btnModeFlag');
+    if (btnReveal) btnReveal.classList.toggle('active', touchActionMode === 'reveal');
+    if (btnFlag)   btnFlag.classList.toggle('active', touchActionMode === 'flag');
+}
+
 // Render Board
 function renderBoard(room) {
     const grid = document.getElementById('mineGrid');
     const rows = room.rows;
     const cols = room.cols;
 
-    grid.style.gridTemplateColumns = `repeat(${cols}, 36px)`;
+    let cellSize = '36px';
+    if (window.innerWidth <= 576) {
+        if (cols <= 10) {
+            const fit = Math.max(28, Math.min(36, Math.floor((window.innerWidth - 56) / cols)));
+            cellSize = fit + 'px';
+        } else {
+            cellSize = '34px';
+        }
+    }
+    grid.style.setProperty('--ms-cell-size', cellSize);
+    grid.style.gridTemplateColumns = `repeat(${cols}, var(--ms-cell-size, 36px))`;
 
     if (grid.children.length !== rows * cols) {
         grid.innerHTML = '';
@@ -1591,7 +1735,11 @@ function renderBoard(room) {
                         isLongPress = false;
                         return;
                     }
-                    handleReveal(r, c);
+                    if (touchActionMode === 'flag') {
+                        handleFlag(r, c);
+                    } else {
+                        handleReveal(r, c);
+                    }
                 });
 
                 // Context Menu (PC Right Click)
@@ -1892,7 +2040,9 @@ timerInterval = setInterval(() => {
 setInterval(fetchState, 1200);
 fetchState();
 </script>
-<!-- Bootstrap 5 JS Bundle -->
+<!-- jQuery & Bootstrap 5 JS Bundle -->
+<script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<?php $this->load->view('player/components/game_footer'); ?>
 </body>
 </html>
