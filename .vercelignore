@@ -1,5 +1,5 @@
 # Ignore root index.php so Vercel does not serve it as a static download file
-index.php
+/index.php
 
 # Ignore dev and local files
 .env
