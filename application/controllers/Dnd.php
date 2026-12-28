@@ -109,7 +109,8 @@ class Dnd extends CI_Controller
 
         $ai_cfg = $this->ai_lib->get_settings();
         $room['active_ai_provider'] = !empty($room['ai_provider']) ? $room['ai_provider'] : $ai_cfg['provider'];
-        $room['active_ai_model']    = !empty($room['ai_model']) ? $room['ai_model'] : ($room['active_ai_provider'] === 'ollama' ? $ai_cfg['ollama_model'] : $ai_cfg['gemini_model']);
+        $default_mod = ($room['active_ai_provider'] === 'ollama') ? $ai_cfg['ollama_model'] : (($room['active_ai_provider'] === 'opencode') ? $ai_cfg['opencode_model'] : $ai_cfg['gemini_model']);
+        $room['active_ai_model']    = !empty($room['ai_model']) ? $room['ai_model'] : $default_mod;
 
         return $this->output
             ->set_content_type('application/json')
@@ -125,22 +126,24 @@ class Dnd extends CI_Controller
         return $this->output
             ->set_content_type('application/json')
             ->set_output(json_encode([
-                'provider'       => $cfg['provider'],
-                'gemini_model'   => $cfg['gemini_model'],
-                'gemini_models'  => $cfg['gemini_models'],
-                'ollama_model'   => $cfg['ollama_model'],
-                'ollama_models'  => $cfg['ollama_models'],
-                'has_gemini_key' => ($cfg['has_env_key'] || $cfg['has_saved_key']),
+                'provider'        => $cfg['provider'],
+                'gemini_model'    => $cfg['gemini_model'],
+                'gemini_models'   => $cfg['gemini_models'],
+                'ollama_model'    => $cfg['ollama_model'],
+                'ollama_models'   => $cfg['ollama_models'],
+                'opencode_model'  => $cfg['opencode_model'],
+                'opencode_models' => $cfg['opencode_models'],
+                'has_gemini_key'  => ($cfg['has_env_key'] || $cfg['has_saved_key']),
             ]));
     }
 
     /**
-     * ตรวจสอบว่า Local AI หรือ Gemini พร้อมใช้งานหรือไม่
+     * ตรวจสอบว่า Local AI, OpenCode หรือ Gemini พร้อมใช้งานหรือไม่
      */
     public function check_ai_status()
     {
         $provider = trim((string)$this->input->get_post('provider'));
-        if (!in_array($provider, ['gemini', 'ollama', 'offline'], true)) {
+        if (!in_array($provider, ['gemini', 'ollama', 'opencode', 'offline'], true)) {
             $provider = 'gemini';
         }
         $status = $this->ai_lib->check_provider_status($provider);
@@ -252,19 +255,20 @@ class Dnd extends CI_Controller
             $used_provider = $ai_res['provider'];
             $used_model    = isset($ai_res['model']) ? $ai_res['model'] : '';
         } else {
-            // หากเลือก Local AI แล้วเชื่อมต่อไม่ได้ ให้บังคับสลับไปใช้ Gemini อัตโนมัติ
-            if ($override['provider'] === 'ollama') {
+            // หากเลือก Local AI หรือ OpenCode แล้วเชื่อมต่อไม่ได้ ให้บังคับสลับไปใช้ Gemini อัตโนมัติ
+            if ($override['provider'] === 'ollama' || $override['provider'] === 'opencode') {
+                $label = ($override['provider'] === 'opencode') ? 'OpenCode' : 'Local AI';
                 $fallback_res = $this->ai_lib->generate_json($sys_prompt, $user_prompt, 650, ['provider' => 'gemini']);
                 if ($fallback_res['ok'] && is_array($fallback_res['data']) && !empty($fallback_res['data']['narrative'])) {
                     $result        = $fallback_res['data'];
                     $used_provider = 'gemini';
                     $used_model    = isset($fallback_res['model']) ? $fallback_res['model'] : '';
-                    $ai_notice     = 'Local AI ไม่สามารถเชื่อมต่อได้ — ระบบบังคับสลับมาใช้ Gemini AI แทนแล้ว';
+                    $ai_notice     = $label . ' ไม่สามารถเชื่อมต่อได้ — ระบบบังคับสลับมาใช้ Gemini AI แทนแล้ว';
                 } else {
                     $result    = $this->dnd_model->generate_offline_round($room);
                     $ai_notice = (isset($fallback_res['error_code']) && $fallback_res['error_code'] === 'gemini_quota_exceeded')
-                        ? 'Local AI เชื่อมต่อไม่ได้ และ Gemini หมดโควตา (Token/RPM เต็ม) — ใช้ Offline Story Engine ชั่วคราว'
-                        : 'Local AI ไม่สามารถเชื่อมต่อได้ — ใช้ Offline Story Engine ชั่วคราว';
+                        ? $label . ' เชื่อมต่อไม่ได้ และ Gemini หมดโควตา (Token/RPM เต็ม) — ใช้ Offline Story Engine ชั่วคราว'
+                        : $label . ' ไม่สามารถเชื่อมต่อได้ — ใช้ Offline Story Engine ชั่วคราว';
                 }
             } elseif (isset($ai_res['error_code']) && $ai_res['error_code'] === 'gemini_quota_exceeded') {
                 $result    = $this->dnd_model->generate_offline_round($room);

@@ -463,18 +463,30 @@ class Home extends CI_Controller
             $ollama_url    = trim((string)$this->input->post('ollama_url'));
             $ollama_model  = trim((string)$this->input->post('ollama_model'));
             $ollama_list   = trim((string)$this->input->post('ollama_models_list'));
+            $oc_url        = trim((string)$this->input->post('opencode_url'));
+            $oc_pass       = trim((string)$this->input->post('opencode_password'));
+            $clear_oc_pass = $this->input->post('clear_opencode_pass') === '1';
+            $oc_model      = trim((string)$this->input->post('opencode_model'));
+            $oc_list       = trim((string)$this->input->post('opencode_models_list'));
 
-            if (!in_array($provider, ['gemini', 'ollama', 'offline'], true)) {
+            if (!in_array($provider, ['gemini', 'ollama', 'opencode', 'offline'], true)) {
                 $provider = 'gemini';
             }
 
             $existing = $this->firebase_lib->get_by_key('settings', 'ai');
             $saved_key = (is_array($existing) && !empty($existing['gemini_api_key'])) ? $existing['gemini_api_key'] : '';
+            $saved_oc_pass = (is_array($existing) && !empty($existing['opencode_password'])) ? $existing['opencode_password'] : '';
 
             if ($clear_key) {
                 $saved_key = '';
             } elseif ($gemini_key !== '') {
                 $saved_key = $gemini_key;
+            }
+
+            if ($clear_oc_pass) {
+                $saved_oc_pass = '';
+            } elseif ($oc_pass !== '') {
+                $saved_oc_pass = $oc_pass;
             }
 
             $gemini_models = array_values(array_unique(array_filter(array_map('trim', preg_split('/[\r\n,]+/', $gemini_list)))));
@@ -493,16 +505,28 @@ class Home extends CI_Controller
                 array_unshift($ollama_models, $ollama_model);
             }
 
+            $opencode_models = array_values(array_unique(array_filter(array_map('trim', preg_split('/[\r\n,]+/', $oc_list)))));
+            if (empty($opencode_models)) {
+                $opencode_models = $this->ai_lib->default_opencode_models;
+            }
+            if ($oc_model !== '' && !in_array($oc_model, $opencode_models, true)) {
+                array_unshift($opencode_models, $oc_model);
+            }
+
             $payload = [
-                'provider'       => $provider,
-                'gemini_model'   => $gemini_model !== '' ? $gemini_model : $gemini_models[0],
-                'gemini_models'  => $gemini_models,
-                'gemini_api_key' => $saved_key,
-                'ollama_url'     => $ollama_url !== '' ? rtrim($ollama_url, '/') : 'http://localhost:11434',
-                'ollama_model'   => $ollama_model !== '' ? $ollama_model : $ollama_models[0],
-                'ollama_models'  => $ollama_models,
-                'updated_at'     => time(),
-                'updated_by'     => $this->session->userdata('username'),
+                'provider'          => $provider,
+                'gemini_model'      => $gemini_model !== '' ? $gemini_model : $gemini_models[0],
+                'gemini_models'     => $gemini_models,
+                'gemini_api_key'    => $saved_key,
+                'ollama_url'        => $ollama_url !== '' ? rtrim($ollama_url, '/') : 'http://localhost:11434',
+                'ollama_model'      => $ollama_model !== '' ? $ollama_model : $ollama_models[0],
+                'ollama_models'     => $ollama_models,
+                'opencode_url'      => $oc_url !== '' ? rtrim($oc_url, '/') : 'http://127.0.0.1:4096',
+                'opencode_password' => $saved_oc_pass,
+                'opencode_model'    => $oc_model !== '' ? $oc_model : $opencode_models[0],
+                'opencode_models'   => $opencode_models,
+                'updated_at'        => time(),
+                'updated_by'        => $this->session->userdata('username'),
             ];
 
             $this->firebase_lib->set('settings', 'ai', $payload);

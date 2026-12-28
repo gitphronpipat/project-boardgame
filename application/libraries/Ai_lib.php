@@ -27,6 +27,13 @@ class Ai_lib
         'qwen2.5:3b',
     ];
 
+    public $default_opencode_models = [
+        'opencode/big-pickle',
+        'opencode/deepseek-v4.1-flash',
+        'opencode/mimo-v2.6-flash',
+        'opencode/nemotron-3.5-lightning',
+    ];
+
     public function __construct()
     {
         $this->CI =& get_instance();
@@ -66,9 +73,9 @@ class Ai_lib
         $env_ollama   = getenv('OLLAMA_URL') ?: '';
         $env_omod     = getenv('OLLAMA_MODEL') ?: '';
 
-        $provider = isset($saved['provider']) && in_array($saved['provider'], ['gemini', 'ollama', 'offline'], true)
+        $provider = isset($saved['provider']) && in_array($saved['provider'], ['gemini', 'ollama', 'opencode', 'offline'], true)
             ? $saved['provider']
-            : (in_array($env_provider, ['gemini', 'ollama', 'offline'], true) ? $env_provider : 'gemini');
+            : (in_array($env_provider, ['gemini', 'ollama', 'opencode', 'offline'], true) ? $env_provider : 'gemini');
 
         $gemini_models = $this->_normalize_model_list(
             isset($saved['gemini_models']) ? $saved['gemini_models'] : [],
@@ -77,6 +84,10 @@ class Ai_lib
         $ollama_models = $this->_normalize_model_list(
             isset($saved['ollama_models']) ? $saved['ollama_models'] : [],
             $this->default_ollama_models
+        );
+        $opencode_models = $this->_normalize_model_list(
+            isset($saved['opencode_models']) ? $saved['opencode_models'] : [],
+            $this->default_opencode_models
         );
 
         $gemini_model = !empty($saved['gemini_model']) ? trim((string)$saved['gemini_model']) : $gemini_models[0];
@@ -90,6 +101,13 @@ class Ai_lib
             array_unshift($ollama_models, $ollama_model);
         }
 
+        $opencode_url   = !empty($saved['opencode_url']) ? rtrim((string)$saved['opencode_url'], '/') : 'http://127.0.0.1:4096';
+        $opencode_pass  = !empty($saved['opencode_password']) ? (string)$saved['opencode_password'] : (getenv('OPENCODE_PASSWORD') ?: '');
+        $opencode_model = !empty($saved['opencode_model']) ? trim((string)$saved['opencode_model']) : $opencode_models[0];
+        if (!in_array($opencode_model, $opencode_models, true)) {
+            array_unshift($opencode_models, $opencode_model);
+        }
+
         $saved_key = !empty($saved['gemini_api_key']) ? trim((string)$saved['gemini_api_key']) : '';
         $quota_ts  = isset($saved['gemini_quota_exhausted_at']) ? (int)$saved['gemini_quota_exhausted_at'] : 0;
 
@@ -100,6 +118,10 @@ class Ai_lib
             'ollama_url'                => $ollama_url,
             'ollama_model'              => $ollama_model,
             'ollama_models'             => $ollama_models,
+            'opencode_url'              => $opencode_url,
+            'opencode_model'            => $opencode_model,
+            'opencode_models'           => $opencode_models,
+            'has_opencode_pass'         => !empty($opencode_pass),
             'has_env_key'               => !empty($env_key),
             'has_saved_key'             => !empty($saved_key),
             'gemini_quota_exhausted_at' => $quota_ts,
@@ -193,6 +215,37 @@ class Ai_lib
             ];
         }
 
+        if ($provider === 'opencode') {
+            $saved = $this->CI->firebase_lib->get_by_key('settings', 'ai');
+            $pass = (is_array($saved) && !empty($saved['opencode_password'])) ? (string)$saved['opencode_password'] : (getenv('OPENCODE_PASSWORD') ?: '');
+            $ch = curl_init($cfg['opencode_url'] . '/api/info');
+            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 3);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 5);
+            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
+            if ($pass !== '') {
+                curl_setopt($ch, CURLOPT_USERPWD, 'opencode:' . $pass);
+            }
+            $raw = curl_exec($ch);
+            $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $err = curl_errno($ch) ? curl_error($ch) : null;
+            curl_close($ch);
+
+            if ($err || $code >= 400 || $raw === false) {
+                return [
+                    'ok'      => false,
+                    'code'    => 'opencode_unreachable',
+                    'message' => 'OpenCode ไม่สามารถเชื่อมต่อได้ (' . $cfg['opencode_url'] . ')',
+                ];
+            }
+            return [
+                'ok'      => true,
+                'code'    => 'ok',
+                'message' => 'เชื่อมต่อ OpenCode Server สำเร็จ',
+            ];
+        }
+
         if ($provider === 'gemini') {
             $keys = $this->_get_gemini_keys();
             if (empty($keys)) {
@@ -230,7 +283,7 @@ class Ai_lib
     public function generate_json($system_prompt, $user_prompt, $max_tokens = 650, $override = [])
     {
         $cfg = $this->get_settings();
-        $provider = !empty($override['provider']) && in_array($override['provider'], ['gemini', 'ollama', 'offline'], true)
+        $provider = !empty($override['provider']) && in_array($override['provider'], ['gemini', 'ollama', 'opencode', 'offline'], true)
             ? $override['provider']
             : $cfg['provider'];
 
@@ -251,6 +304,16 @@ class Ai_lib
         if ($provider === 'ollama') {
             $model = !empty($override['model']) ? trim((string)$override['model']) : $cfg['ollama_model'];
             $res = $this->_call_ollama($cfg['ollama_url'], $model, $system_prompt, $user_prompt);
+            $res['model'] = $model;
+            $res['latency_ms'] = (int)round((microtime(true) - $start) * 1000);
+            return $res;
+        }
+
+        if ($provider === 'opencode') {
+            $model = !empty($override['model']) ? trim((string)$override['model']) : $cfg['opencode_model'];
+            $saved = $this->CI->firebase_lib->get_by_key('settings', 'ai');
+            $pass  = (is_array($saved) && !empty($saved['opencode_password'])) ? (string)$saved['opencode_password'] : (getenv('OPENCODE_PASSWORD') ?: '');
+            $res   = $this->_call_opencode($cfg['opencode_url'], $pass, $model, $system_prompt, $user_prompt);
             $res['model'] = $model;
             $res['latency_ms'] = (int)round((microtime(true) - $start) * 1000);
             return $res;
@@ -383,7 +446,59 @@ class Ai_lib
         return ['ok' => true, 'data' => $decoded, 'provider' => 'ollama', 'error_code' => null, 'error' => null];
     }
 
-    private function _http_post_json($url, $payload, $timeout = 15)
+    private function _call_opencode($base_url, $password, $model, $system_prompt, $user_prompt)
+    {
+        $base_url = rtrim($base_url, '/');
+        $auth_pwd = ($password !== '') ? ('opencode:' . $password) : null;
+
+        // แยก providerID/modelID เช่น "opencode/big-pickle"
+        $parts = explode('/', (string)$model, 2);
+        $provider_id = (count($parts) === 2) ? $parts[0] : 'opencode';
+        $model_id    = (count($parts) === 2) ? $parts[1] : $model;
+
+        $sess = $this->_http_post_json($base_url . '/session', ['title' => 'dnd-round'], 10, $auth_pwd);
+        if (!$sess['ok'] || empty($sess['json']['id'])) {
+            return ['ok' => false, 'data' => null, 'provider' => 'opencode', 'error_code' => 'opencode_unreachable', 'error' => $sess['error'] ?: 'ไม่สามารถสร้าง OpenCode session ได้'];
+        }
+
+        $session_id = $sess['json']['id'];
+        $prompt = $system_prompt . "\n\n" . $user_prompt;
+        $msg_payload = [
+            'text'  => $prompt,
+            'model' => [
+                'providerID' => $provider_id,
+                'modelID'    => $model_id,
+            ],
+        ];
+
+        $resp = $this->_http_post_json($base_url . '/session/' . urlencode($session_id) . '/message', $msg_payload, 25, $auth_pwd);
+        if (!$resp['ok']) {
+            return ['ok' => false, 'data' => null, 'provider' => 'opencode', 'error_code' => 'opencode_unreachable', 'error' => $resp['error']];
+        }
+
+        $body = $resp['json'];
+        $text = '';
+        if (isset($body['parts']) && is_array($body['parts'])) {
+            foreach ($body['parts'] as $part) {
+                if (isset($part['text'])) {
+                    $text .= $part['text'] . "\n";
+                }
+            }
+        } elseif (isset($body['content'])) {
+            $text = is_string($body['content']) ? $body['content'] : json_encode($body['content']);
+        } elseif (isset($body['text'])) {
+            $text = (string)$body['text'];
+        }
+
+        $decoded = $this->_extract_json($text);
+        if (!is_array($decoded)) {
+            return ['ok' => false, 'data' => null, 'provider' => 'opencode', 'error_code' => 'opencode_bad_json', 'error' => 'OpenCode ตอบกลับไม่ใช่ JSON ที่ถูกต้อง'];
+        }
+
+        return ['ok' => true, 'data' => $decoded, 'provider' => 'opencode', 'error_code' => null, 'error' => null];
+    }
+
+    private function _http_post_json($url, $payload, $timeout = 15, $basic_auth = null)
     {
         $ch = curl_init($url);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
@@ -394,6 +509,9 @@ class Ai_lib
         curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 4);
         curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
         curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
+        if ($basic_auth) {
+            curl_setopt($ch, CURLOPT_USERPWD, $basic_auth);
+        }
 
         $raw  = curl_exec($ch);
         $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);

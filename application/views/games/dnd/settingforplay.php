@@ -35,7 +35,7 @@ defined('BASEPATH') OR exit('No direct script access allowed');
     }
     .ai-provider-pills {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(2, 1fr);
         gap: 6px;
     }
     .btn-ai-pill {
@@ -58,6 +58,11 @@ defined('BASEPATH') OR exit('No direct script access allowed');
     .btn-ai-pill.active[data-provider="ollama"] {
         background: rgba(16, 185, 129, 0.28);
         border-color: #34d399;
+        color: #fff;
+    }
+    .btn-ai-pill.active[data-provider="opencode"] {
+        background: rgba(245, 158, 11, 0.28);
+        border-color: #fbbf24;
         color: #fff;
     }
     .btn-ai-pill.active[data-provider="offline"] {
@@ -106,6 +111,7 @@ defined('BASEPATH') OR exit('No direct script access allowed');
         <div class="ai-provider-pills mb-2">
             <button type="button" class="btn-ai-pill active" data-provider="gemini" onclick="selectDndAiProvider('gemini')">☁️ Gemini</button>
             <button type="button" class="btn-ai-pill" data-provider="ollama" onclick="selectDndAiProvider('ollama')">💻 Local AI</button>
+            <button type="button" class="btn-ai-pill" data-provider="opencode" onclick="selectDndAiProvider('opencode')">⚡ OpenCode</button>
             <button type="button" class="btn-ai-pill" data-provider="offline" onclick="selectDndAiProvider('offline')">🎲 Offline</button>
         </div>
 
@@ -125,7 +131,9 @@ let dndAiCatalog = {
     gemini_model: 'gemini-3.5-flash-lite',
     gemini_models: ['gemini-3.5-flash-lite'],
     ollama_model: 'qwen3:4b',
-    ollama_models: ['qwen3:4b']
+    ollama_models: ['qwen3:4b'],
+    opencode_model: 'opencode/big-pickle',
+    opencode_models: ['opencode/big-pickle']
 };
 let selectedAiProvider = 'gemini';
 
@@ -137,9 +145,11 @@ function renderDndModelDropdown(provider, preferredModel) {
     }
     const list = (provider === 'ollama')
         ? (dndAiCatalog.ollama_models || ['qwen3:4b'])
-        : (dndAiCatalog.gemini_models || ['gemini-3.5-flash-lite']);
+        : ((provider === 'opencode')
+            ? (dndAiCatalog.opencode_models || ['opencode/big-pickle'])
+            : (dndAiCatalog.gemini_models || ['gemini-3.5-flash-lite']));
 
-    const defModel = preferredModel || (provider === 'ollama' ? dndAiCatalog.ollama_model : dndAiCatalog.gemini_model);
+    const defModel = preferredModel || (provider === 'ollama' ? dndAiCatalog.ollama_model : (provider === 'opencode' ? dndAiCatalog.opencode_model : dndAiCatalog.gemini_model));
     let html = '';
     list.forEach(m => {
         const selected = (m === defModel) ? 'selected' : '';
@@ -166,11 +176,12 @@ function selectDndAiProvider(provider) {
     badge.css({ color: '#38bdf8', borderColor: 'rgba(56,189,248,0.4)' }).html('<i class="fas fa-spinner fa-spin me-1"></i> กำลังตรวจสอบการเชื่อมต่อ...');
 
     $.get('<?= base_url('dnd/check_ai_status') ?>', { provider: provider }, function(res) {
-        if (provider === 'ollama') {
+        if (provider === 'ollama' || provider === 'opencode') {
+            const label = (provider === 'opencode') ? 'OpenCode' : 'Local AI';
             if (!res || !res.ok) {
                 if (typeof iziToast !== 'undefined') {
                     iziToast.error({
-                        title: 'Local AI ไม่สามารถเชื่อมต่อได้',
+                        title: label + ' ไม่สามารถเชื่อมต่อได้',
                         message: 'ระบบบังคับสลับไปใช้ Gemini AI อัตโนมัติ',
                         position: 'topRight',
                         timeout: 4000
@@ -178,11 +189,11 @@ function selectDndAiProvider(provider) {
                 }
                 setAiPillActive('gemini');
                 renderDndModelDropdown('gemini');
-                checkGeminiAfterFallback();
+                checkGeminiAfterFallback(label);
                 pushDndLobbySettings();
                 return;
             }
-            if (Array.isArray(res.live_models) && res.live_models.length > 0) {
+            if (provider === 'ollama' && Array.isArray(res.live_models) && res.live_models.length > 0) {
                 dndAiCatalog.ollama_models = res.live_models;
                 renderDndModelDropdown('ollama', dndAiCatalog.ollama_model);
             }
@@ -198,9 +209,9 @@ function selectDndAiProvider(provider) {
     }, 'json');
 }
 
-function checkGeminiAfterFallback() {
+function checkGeminiAfterFallback(label = 'Local AI') {
     $.get('<?= base_url('dnd/check_ai_status') ?>', { provider: 'gemini' }, function(gres) {
-        showGeminiStatus(gres, '❌ Local AI เชื่อมต่อไม่ได้ → บังคับใช้ Gemini: ');
+        showGeminiStatus(gres, '❌ ' + label + ' เชื่อมต่อไม่ได้ → บังคับใช้ Gemini: ');
     }, 'json');
 }
 
@@ -262,10 +273,10 @@ $(document).ready(function() {
             setAiPillActive(initProv);
             renderDndModelDropdown(initProv);
             $.get('<?= base_url('dnd/check_ai_status') ?>', { provider: initProv }, function(st) {
-                if (initProv === 'ollama' && (!st || !st.ok)) {
+                if ((initProv === 'ollama' || initProv === 'opencode') && (!st || !st.ok)) {
                     setAiPillActive('gemini');
                     renderDndModelDropdown('gemini');
-                    checkGeminiAfterFallback();
+                    checkGeminiAfterFallback(initProv === 'opencode' ? 'OpenCode' : 'Local AI');
                 } else if (initProv === 'gemini') {
                     showGeminiStatus(st);
                 } else if (st) {

@@ -687,24 +687,31 @@
                         <div class="col-12">
                             <label class="form-label text-white fw-bold">เลือกผู้ให้บริการ AI (Active Provider)</label>
                             <div class="row g-2">
-                                <div class="col-12 col-md-4">
+                                <div class="col-12 col-md-3">
                                     <label class="d-block p-3 rounded-3 h-100" style="background: rgba(99,102,241,0.12); border: 1px solid rgba(99,102,241,0.35); cursor: pointer;">
                                         <input type="radio" name="provider" value="gemini" <?= $ai['provider'] === 'gemini' ? 'checked' : '' ?> class="form-check-input me-2">
                                         <strong class="text-white">☁️ Gemini AI (Cloud)</strong>
                                         <div class="small text-muted mt-1">แนะนำสำหรับ Vercel &amp; มือถือ ใช้งานได้ 24 ชม.</div>
                                     </label>
                                 </div>
-                                <div class="col-12 col-md-4">
+                                <div class="col-12 col-md-3">
                                     <label class="d-block p-3 rounded-3 h-100" style="background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.3); cursor: pointer;">
                                         <input type="radio" name="provider" value="ollama" <?= $ai['provider'] === 'ollama' ? 'checked' : '' ?> class="form-check-input me-2">
                                         <strong class="text-white">💻 Local AI (Ollama)</strong>
-                                        <div class="small text-muted mt-1">ฟรีไม่จำกัด Token (ต้องรันบน Localhost หรือ Tunnel)</div>
+                                        <div class="small text-muted mt-1">รันในการ์ดจอเครื่องตัวเอง ฟรีไม่จำกัด Token</div>
                                     </label>
                                 </div>
-                                <div class="col-12 col-md-4">
+                                <div class="col-12 col-md-3">
+                                    <label class="d-block p-3 rounded-3 h-100" style="background: rgba(245,158,11,0.1); border: 1px solid rgba(245,158,11,0.35); cursor: pointer;">
+                                        <input type="radio" name="provider" value="opencode" <?= $ai['provider'] === 'opencode' ? 'checked' : '' ?> class="form-check-input me-2">
+                                        <strong class="text-white">⚡ OpenCode (ทางอ้อม)</strong>
+                                        <div class="small text-muted mt-1">เชื่อมผ่าน <code>ai-bridge/start-opencode.ps1</code> ใช้โมเดลฟรีฉลาดๆ</div>
+                                    </label>
+                                </div>
+                                <div class="col-12 col-md-3">
                                     <label class="d-block p-3 rounded-3 h-100" style="background: rgba(148,163,184,0.1); border: 1px solid rgba(148,163,184,0.3); cursor: pointer;">
                                         <input type="radio" name="provider" value="offline" <?= $ai['provider'] === 'offline' ? 'checked' : '' ?> class="form-check-input me-2">
-                                        <strong class="text-white">🎲 Offline Story Engine</strong>
+                                        <strong class="text-white">🎲 Offline Engine</strong>
                                         <div class="small text-muted mt-1">ไม่เรียก AI ภายนอก ใช้ระบบสุ่มเหตุการณ์ใน PHP</div>
                                     </label>
                                 </div>
@@ -775,6 +782,46 @@
                                 </div>
                                 <div class="small text-warning mt-2">
                                     <i class="fas fa-triangle-exclamation me-1"></i> Localhost ใช้ได้เฉพาะเครื่องตัวเอง ถ้าใช้บน Vercel ต้องต่อผ่าน Tunnel URL (เช่น Cloudflare Tunnel)
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- OpenCode Bridge Config -->
+                        <div class="col-12">
+                            <div class="p-3 rounded-3" style="background: rgba(245,158,11,0.06); border: 1px solid rgba(245,158,11,0.28);">
+                                <h6 class="text-warning mb-3"><i class="fas fa-bolt me-1"></i>ตั้งค่า OpenCode Bridge (เชื่อมทางอ้อมผ่าน <code>ai-bridge/start-opencode.ps1</code>)</h6>
+                                <div class="row g-3">
+                                    <div class="col-12 col-md-4">
+                                        <label class="form-label text-white small">OpenCode URL (Localhost หรือ Tunnel URL)</label>
+                                        <input type="text" name="opencode_url" class="form-control form-control-dark" value="<?= htmlspecialchars(isset($ai['opencode_url']) ? $ai['opencode_url'] : 'http://127.0.0.1:4096') ?>" placeholder="http://127.0.0.1:4096">
+                                    </div>
+                                    <div class="col-12 col-md-4">
+                                        <label class="form-label text-white small">
+                                            OpenCode Password
+                                            <?php if (!empty($ai['has_opencode_pass'])): ?>
+                                                <span class="badge bg-primary ms-1">บันทึกแล้ว</span>
+                                            <?php endif; ?>
+                                        </label>
+                                        <input type="password" name="opencode_password" class="form-control form-control-dark" placeholder="เว้นว่างไว้ถ้าไม่เปลี่ยน">
+                                        <?php if (!empty($ai['has_opencode_pass'])): ?>
+                                        <div class="form-check mt-1">
+                                            <input class="form-check-input" type="checkbox" name="clear_opencode_pass" value="1" id="clearOcPass">
+                                            <label class="form-check-label small text-warning" for="clearOcPass">ล้าง Password เดิม</label>
+                                        </div>
+                                        <?php endif; ?>
+                                    </div>
+                                    <div class="col-12 col-md-4">
+                                        <label class="form-label text-white small">โมเดล OpenCode เริ่มต้น</label>
+                                        <select name="opencode_model" class="form-select form-control-dark">
+                                            <?php foreach ((isset($ai['opencode_models']) ? $ai['opencode_models'] : ['opencode/big-pickle']) as $ocm): ?>
+                                                <option value="<?= htmlspecialchars($ocm) ?>" <?= (isset($ai['opencode_model']) && $ai['opencode_model'] === $ocm) ? 'selected' : '' ?>><?= htmlspecialchars($ocm) ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </div>
+                                    <div class="col-12">
+                                        <label class="form-label text-white small">คลังโมเดล OpenCode ที่ให้หัวห้องเลือกได้ (บรรทัดละ 1 ชื่อ)</label>
+                                        <textarea name="opencode_models_list" rows="2" class="form-control form-control-dark"><?= htmlspecialchars(implode("\n", isset($ai['opencode_models']) ? $ai['opencode_models'] : ['opencode/big-pickle', 'opencode/deepseek-v4.1-flash'])) ?></textarea>
+                                    </div>
                                 </div>
                             </div>
                         </div>
