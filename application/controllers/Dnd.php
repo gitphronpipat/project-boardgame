@@ -3,8 +3,9 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 
 /**
  * Dnd Controller — AI D&D Adventure (1–15 คน)
- * รองรับ Solo และ Co-op Party 1–15 คน ใช้ Round-Based Batch เพื่อประหยัด Token
- * และรองรับทั้ง Gemini Cloud, Local Ollama และ Offline Story Engine
+ * เฟส 1 (voting_story): สุ่ม 10 เรื่อง (+5 ไม่ซ้ำ) & โหวต/สุ่มเลือก
+ * เฟส 2 (selecting_character): เลือกตัวละคร 8 อาชีพ (ซ้ำได้) หรือสุ่ม
+ * เฟส 3 (playing): สุ่มลำดับเทิร์น, ทอยเต๋า d20 เฉพาะตาเสี่ยง, AI ดำเนินเรื่อง
  */
 class Dnd extends CI_Controller
 {
@@ -36,8 +37,8 @@ class Dnd extends CI_Controller
 
         if (!$room) {
             $lobby = $this->firebase_lib->get_by_key('lobbies', $room_id);
-            $players = ($lobby && !empty($lobby['players'])) ? $lobby['players'] : [$username];
-            $host    = ($lobby && !empty($lobby['host'])) ? $lobby['host'] : $username;
+            $players  = ($lobby && !empty($lobby['players'])) ? $lobby['players'] : [$username];
+            $host     = ($lobby && !empty($lobby['host'])) ? $lobby['host'] : $username;
             $settings = ($lobby && isset($lobby['settings']) && is_array($lobby['settings'])) ? $lobby['settings'] : [];
 
             $room = $this->dnd_model->create_initial_room($room_id, $host, $players, $settings);
@@ -53,17 +54,21 @@ class Dnd extends CI_Controller
                 if (!isset($room['party'][$username])) {
                     $role_keys = array_keys($this->dnd_model->classes);
                     $default_role = $role_keys[(count($players) - 1) % count($role_keys)];
-                    $room['party'][$username] = $this->dnd_model->create_member_state($username, $default_role);
+                    $room['party'][$username] = $this->dnd_model->create_member_state($username, $default_role, false);
                 }
-                $this->firebase_lib->update('games/dnd', $room_id, [
+                $update = [
                     'players'    => $players,
                     'party'      => $room['party'],
                     'updated_at' => time(),
-                ]);
+                ];
+                if (!empty($room['turn_order']) && is_array($room['turn_order'])) {
+                    $room['turn_order'][] = $username;
+                    $update['turn_order'] = $room['turn_order'];
+                }
+                $this->firebase_lib->update('games/dnd', $room_id, $update);
             }
         }
 
-        // อัปเดต Presence
         $this->firebase_lib->update('presence', $username, [
             'username'    => $username,
             'status'      => 'playing',
@@ -72,7 +77,6 @@ class Dnd extends CI_Controller
             'last_active' => time(),
         ]);
 
-        // ดึงสถิติของผู้เล่น
         $user_stats = $this->firebase_lib->get_by_key('game/dnd', $username);
         $my_wins   = (is_array($user_stats) && isset($user_stats['wins'])) ? (int)$user_stats['wins'] : 0;
         $my_losses = (is_array($user_stats) && isset($user_stats['losses'])) ? (int)$user_stats['losses'] : 0;
@@ -102,7 +106,7 @@ class Dnd extends CI_Controller
         $room = $this->firebase_lib->get_by_key('games/dnd', $room_id);
         if (!$room) {
             return $this->output->set_content_type('application/json')->set_output(json_encode([
-                'status' => 'closed',
+                'status'  => 'closed',
                 'message' => 'ไม่พบห้องเกมนี้หรือถูกปิดไปแล้ว',
             ]));
         }
@@ -117,9 +121,6 @@ class Dnd extends CI_Controller
             ->set_output(json_encode($room));
     }
 
-    /**
-     * คืนรายชื่อ Provider & Model Catalog จาก Firebase (ไม่ส่ง API Key)
-     */
     public function ai_options()
     {
         $cfg = $this->ai_lib->get_settings();
@@ -137,25 +138,17 @@ class Dnd extends CI_Controller
             ]));
     }
 
-    /**
-     * ตรวจสอบว่า Local AI, OpenCode หรือ Gemini พร้อมใช้งานหรือไม่
-     */
     public function check_ai_status()
     {
         $provider = trim((string)$this->input->get_post('provider'));
         if (!in_array($provider, ['gemini', 'ollama', 'opencode', 'offline'], true)) {
             $provider = 'gemini';
         }
-        $status = $this->ai_lib->check_provider_status($provider);
         return $this->output
             ->set_content_type('application/json')
-            ->set_output(json_encode($status));
+            ->set_output(json_encode($this->ai_lib->check_provider_status($provider)));
     }
 
-    /**
-     * ยิงทดสอบจริง 1 ครั้งก่อนเริ่มเกม (Preflight Check)
-     * หากโมเดลหมด Token/โควตา หรือเชื่อมต่อไม่ได้ จะบล็อกไม่ให้เริ่มเกมและแจ้งให้เปลี่ยนโมเดล
-     */
     public function preflight_check()
     {
         $provider = trim((string)$this->input->get_post('provider'));
@@ -163,15 +156,11 @@ class Dnd extends CI_Controller
         if (!in_array($provider, ['gemini', 'ollama', 'opencode', 'offline'], true)) {
             $provider = 'gemini';
         }
-        $res = $this->ai_lib->preflight_check($provider, $model);
         return $this->output
             ->set_content_type('application/json')
-            ->set_output(json_encode($res));
+            ->set_output(json_encode($this->ai_lib->preflight_check($provider, $model)));
     }
 
-    /**
-     * เปลี่ยน AI / โมเดลกลางเกม (สำหรับ Host กรณีโมเดลเดิมหมด Token กลางทาง)
-     */
     public function switch_ai($room_id)
     {
         $username = $this->session->userdata('username');
@@ -210,20 +199,132 @@ class Dnd extends CI_Controller
         ]));
     }
 
-    /**
-     * ผู้เล่นเลือกเปลี่ยนบทบาท (Class)
-     */
-    public function choose_role($room_id)
+    // ============================================================
+    //  PHASE 1: โหวตและสุ่มเนื้อเรื่อง + เป้าหมาย
+    // ============================================================
+
+    public function vote_story($room_id)
     {
         $username = $this->session->userdata('username');
-        $role_key = trim((string)$this->input->post('role'));
+        $story_id = trim((string)$this->input->post('story_id'));
 
         $room = $this->firebase_lib->get_by_key('games/dnd', $room_id);
-        if (!$room || !isset($this->dnd_model->classes[$role_key])) {
-            return $this->output->set_content_type('application/json')->set_output(json_encode(['status' => 'error', 'message' => 'ข้อมูลไม่ถูกต้อง']));
+        if (!$room || (isset($room['phase']) && $room['phase'] !== 'voting_story')) {
+            return $this->output->set_content_type('application/json')->set_output(json_encode(['status' => 'error']));
         }
 
-        $member = $this->dnd_model->create_member_state($username, $role_key);
+        $this->firebase_lib->update('games/dnd/' . $room_id . '/story_votes', $username, $story_id);
+        $this->firebase_lib->update('games/dnd', $room_id, ['updated_at' => time()]);
+
+        return $this->output->set_content_type('application/json')->set_output(json_encode(['status' => 'ok']));
+    }
+
+    /**
+     * สุ่มตัวเลือกใหม่อีก 5 เรื่องจากคลังกว้าง (ไม่ซ้ำกับที่เคยแสดง)
+     */
+    public function reroll_stories($room_id)
+    {
+        $room = $this->firebase_lib->get_by_key('games/dnd', $room_id);
+        if (!$room || (isset($room['phase']) && $room['phase'] !== 'voting_story')) {
+            return $this->output->set_content_type('application/json')->set_output(json_encode(['status' => 'error']));
+        }
+
+        $seen = isset($room['seen_story_ids']) && is_array($room['seen_story_ids']) ? $room['seen_story_ids'] : [];
+        $new_options = $this->dnd_model->pick_story_options(5, $seen);
+        foreach ($new_options as $opt) {
+            if (!in_array($opt['id'], $seen, true)) {
+                $seen[] = $opt['id'];
+            }
+        }
+        if (count($seen) >= count($this->dnd_model->story_pool)) {
+            $seen = array_map(function ($s) { return $s['id']; }, $new_options);
+        }
+
+        $this->firebase_lib->update('games/dnd', $room_id, [
+            'story_options'  => $new_options,
+            'seen_story_ids' => $seen,
+            'story_votes'    => [],
+            'updated_at'     => time(),
+        ]);
+
+        return $this->output->set_content_type('application/json')->set_output(json_encode(['status' => 'ok']));
+    }
+
+    /**
+     * สรุปผลโหวต (หรือสุ่มเรื่องถ้ากดสุ่ม) -> เข้าสู่เฟสเลือกตัวละคร 8 อาชีพ
+     */
+    public function finalize_story($room_id)
+    {
+        $username = $this->session->userdata('username');
+        $is_random = ($this->input->post('random') === '1');
+
+        $room = $this->firebase_lib->get_by_key('games/dnd', $room_id);
+        if (!$room || $room['host'] !== $username) {
+            return $this->output->set_content_type('application/json')->set_output(json_encode(['status' => 'error', 'message' => 'เฉพาะ Host เท่านั้น']));
+        }
+
+        $options = isset($room['story_options']) && is_array($room['story_options']) ? $room['story_options'] : [];
+        if (empty($options)) {
+            $options = $this->dnd_model->pick_story_options(5, []);
+        }
+
+        $chosen = null;
+        if ($is_random) {
+            $chosen = $options[array_rand($options)];
+        } else {
+            $votes = isset($room['story_votes']) && is_array($room['story_votes']) ? $room['story_votes'] : [];
+            $tally = [];
+            foreach ($votes as $v) {
+                $tally[$v] = isset($tally[$v]) ? ($tally[$v] + 1) : 1;
+            }
+            if (!empty($tally)) {
+                arsort($tally);
+                $top_id = key($tally);
+                foreach ($options as $opt) {
+                    if ($opt['id'] === $top_id) {
+                        $chosen = $opt;
+                        break;
+                    }
+                }
+            }
+            if (!$chosen) {
+                $chosen = $options[array_rand($options)];
+            }
+        }
+
+        $this->firebase_lib->update('games/dnd', $room_id, [
+            'phase'          => 'selecting_character',
+            'status'         => 'selecting_character',
+            'story_theme'    => $chosen['world'],
+            'goal_objective' => $chosen['goal'],
+            'story_summary'  => "ปาร์ตี้กำลังเตรียมตัวเข้าสู่ {$chosen['world']} เพื่อ {$chosen['goal']}",
+            'updated_at'     => time(),
+        ]);
+
+        return $this->output->set_content_type('application/json')->set_output(json_encode(['status' => 'ok', 'chosen' => $chosen]));
+    }
+
+    // ============================================================
+    //  PHASE 2: เลือกตัวละคร (8 ตัวเลือก ซ้ำได้ หรือสุ่ม)
+    // ============================================================
+
+    public function choose_role($room_id)
+    {
+        $username  = $this->session->userdata('username');
+        $role_key  = trim((string)$this->input->post('role'));
+        $is_random = ($this->input->post('random') === '1');
+
+        $room = $this->firebase_lib->get_by_key('games/dnd', $room_id);
+        if (!$room) {
+            return $this->output->set_content_type('application/json')->set_output(json_encode(['status' => 'error', 'message' => 'ไม่พบห้องเกม']));
+        }
+
+        if ($is_random || !isset($this->dnd_model->classes[$role_key])) {
+            $keys = array_keys($this->dnd_model->classes);
+            $role_key = $keys[array_rand($keys)];
+        }
+
+        $member = $this->dnd_model->create_member_state($username, $role_key, true);
         $this->firebase_lib->update('games/dnd/' . $room_id . '/party', $username, $member);
         $this->firebase_lib->update('games/dnd', $room_id, ['updated_at' => time()]);
 
@@ -234,70 +335,87 @@ class Dnd extends CI_Controller
     }
 
     /**
-     * ผู้เล่นส่งการกระทำในรอบนี้ + ทอยเต๋า d20 ทันที (0 AI Token)
+     * เริ่มผจญภัยจริง: สุ่มลำดับเทิร์นผู้เล่นทุกคนและเปิดฉากเนื้อเรื่อง
      */
-    public function submit_action($room_id)
+    public function start_adventure($room_id)
     {
         $username = $this->session->userdata('username');
+        $room = $this->firebase_lib->get_by_key('games/dnd', $room_id);
+        if (!$room || $room['host'] !== $username) {
+            return $this->output->set_content_type('application/json')->set_output(json_encode(['status' => 'error', 'message' => 'เฉพาะ Host เท่านั้นที่เริ่มเกมได้']));
+        }
+
+        $players = isset($room['players']) && is_array($room['players']) ? $room['players'] : [$username];
+        $turn_order = array_values($players);
+        shuffle($turn_order);
+
+        $opening = "การผจญภัยเริ่มต้นขึ้น! ปาร์ตี้ " . count($players) . " นักผจญภัยก้าวเข้าสู่「{$room['story_theme']}」 โดยมีเป้าหมายคือ「{$room['goal_objective']}」 ลำดับเทิร์นแรกเป็นของ {$turn_order[0]}!";
+
+        $this->firebase_lib->update('games/dnd', $room_id, [
+            'phase'              => 'playing',
+            'status'             => 'playing',
+            'turn_order'         => $turn_order,
+            'current_turn_index' => 0,
+            'round'              => 1,
+            'quest_progress'     => 0,
+            'current_dc'         => 11,
+            'narrative'          => $opening,
+            'choices'            => [
+                'สำรวจร่องรอยและสภาพแวดล้อมรอบตัว',
+                'บุกเปิดเส้นทางข้างหน้าอย่างกล้าหาญ',
+                'ใช้ทักษะเฉพาะตัวตรวจสอบภัยอันตราย',
+                'พูดคุยวางแผนกับเพื่อนร่วมปาร์ตี้',
+            ],
+            'history'            => [
+                ['round' => 0, 'text' => $opening, 'provider' => 'system'],
+            ],
+            'last_roll'          => null,
+            'updated_at'         => time(),
+        ]);
+
+        return $this->output->set_content_type('application/json')->set_output(json_encode(['status' => 'ok']));
+    }
+
+    // ============================================================
+    //  PHASE 3: เล่นแบบสลับเทิร์นสุ่ม (Turn-Based + Smart d20 + AI)
+    // ============================================================
+
+    public function play_turn($room_id)
+    {
+        $username    = $this->session->userdata('username');
         $action_text = trim((string)$this->input->post('action'));
 
         if ($action_text === '') {
-            return $this->output->set_content_type('application/json')->set_output(json_encode([
-                'status'  => 'error',
-                'message' => 'กรุณาเลือกหรือพิมพ์การกระทำของคุณ',
-            ]));
+            return $this->output->set_content_type('application/json')->set_output(json_encode(['status' => 'error', 'message' => 'กรุณาเลือกหรือพิมพ์การกระทำ']));
         }
 
         $room = $this->firebase_lib->get_by_key('games/dnd', $room_id);
         if (!$room || (isset($room['status']) && $room['status'] !== 'playing')) {
+            return $this->output->set_content_type('application/json')->set_output(json_encode(['status' => 'error', 'message' => 'ไม่สามารถเล่นเทิร์นนี้ได้']));
+        }
+
+        $turn_order = isset($room['turn_order']) && is_array($room['turn_order']) ? $room['turn_order'] : $room['players'];
+        $turn_idx   = isset($room['current_turn_index']) ? (int)$room['current_turn_index'] : 0;
+        $active_player = isset($turn_order[$turn_idx]) ? $turn_order[$turn_idx] : $room['host'];
+
+        if ($active_player !== $username) {
             return $this->output->set_content_type('application/json')->set_output(json_encode([
                 'status'  => 'error',
-                'message' => 'เกมจบแล้วหรือไม่พบห้อง',
+                'message' => 'ตอนนี้เป็นเทิร์นของ ' . $active_player,
             ]));
         }
 
-        $party = isset($room['party']) && is_array($room['party']) ? $room['party'] : [];
-        $member = isset($party[$username]) ? $party[$username] : $this->dnd_model->create_member_state($username, 'warrior');
-        if ((int)$member['hp'] <= 0) {
-            return $this->output->set_content_type('application/json')->set_output(json_encode([
-                'status'  => 'error',
-                'message' => 'ตัวละครของคุณหมดสติในรอบนี้ รอเพื่อนช่วยเหลือหรือฟื้นฟู!',
-            ]));
-        }
+        $party  = isset($room['party']) && is_array($room['party']) ? $room['party'] : [];
+        $member = isset($party[$username]) ? $party[$username] : $this->dnd_model->create_member_state($username, 'warrior', true);
 
-        $roll = $this->dnd_model->roll_d20($member['role']);
-        $entry = [
-            'username' => $username,
-            'action'   => mb_substr(strip_tags($action_text), 0, 180),
-            'roll'     => $roll,
-            'time'     => time(),
-        ];
+        $needs_roll = $this->dnd_model->requires_dice_roll($action_text);
+        $roll_info  = $needs_roll
+            ? $this->dnd_model->roll_d20($member['role'])
+            : ['raw' => 0, 'bonus' => 0, 'total' => 0, 'crit' => 'normal', 'needed_roll' => false];
 
-        $this->firebase_lib->update('games/dnd/' . $room_id . '/round_actions', $username, $entry);
-        $this->firebase_lib->update('games/dnd', $room_id, ['updated_at' => time()]);
+        $action_clean = mb_substr(strip_tags($action_text), 0, 180);
+        list($sys_prompt, $user_prompt) = $this->dnd_model->build_turn_ai_prompts($room, $username, $action_clean, $roll_info);
 
-        return $this->output->set_content_type('application/json')->set_output(json_encode([
-            'status' => 'ok',
-            'entry'  => $entry,
-        ]));
-    }
-
-    /**
-     * Host สั่ง AI ดำเนินเรื่องประจำรอบ (ยิง AI แค่ 1 ครั้งต่อรอบทั้งปาร์ตี้!)
-     */
-    public function resolve_round($room_id)
-    {
-        $username = $this->session->userdata('username');
-        $room = $this->firebase_lib->get_by_key('games/dnd', $room_id);
-
-        if (!$room || (isset($room['status']) && $room['status'] !== 'playing')) {
-            return $this->output->set_content_type('application/json')->set_output(json_encode(['status' => 'error', 'message' => 'ไม่สามารถดำเนินเรื่องต่อได้']));
-        }
-        if ($room['host'] !== $username) {
-            return $this->output->set_content_type('application/json')->set_output(json_encode(['status' => 'error', 'message' => 'เฉพาะ Host เท่านั้นที่กดดำเนินเรื่องรอบนี้ได้']));
-        }
-
-        list($sys_prompt, $user_prompt) = $this->dnd_model->build_ai_prompts($room);
         $override = [
             'provider' => !empty($room['ai_provider']) ? $room['ai_provider'] : '',
             'model'    => !empty($room['ai_model']) ? $room['ai_model'] : '',
@@ -313,7 +431,6 @@ class Dnd extends CI_Controller
             $used_provider = $ai_res['provider'];
             $used_model    = isset($ai_res['model']) ? $ai_res['model'] : '';
         } else {
-            // หากเลือก Local AI หรือ OpenCode แล้วเชื่อมต่อไม่ได้ ให้บังคับสลับไปใช้ Gemini อัตโนมัติ
             if ($override['provider'] === 'ollama' || $override['provider'] === 'opencode') {
                 $label = ($override['provider'] === 'opencode') ? 'OpenCode' : 'Local AI';
                 $fallback_res = $this->ai_lib->generate_json($sys_prompt, $user_prompt, 650, ['provider' => 'gemini']);
@@ -323,20 +440,20 @@ class Dnd extends CI_Controller
                     $used_model    = isset($fallback_res['model']) ? $fallback_res['model'] : '';
                     $ai_notice     = $label . ' ไม่สามารถเชื่อมต่อได้ — ระบบบังคับสลับมาใช้ Gemini AI แทนแล้ว';
                 } else {
-                    $result    = $this->dnd_model->generate_offline_round($room);
+                    $result    = $this->dnd_model->generate_offline_round($room, $username, $action_clean, $roll_info);
                     $ai_notice = (isset($fallback_res['error_code']) && ($fallback_res['error_code'] === 'gemini_quota_exceeded' || $fallback_res['error_code'] === 'quota_exceeded'))
                         ? $label . ' หมดโควตา/เชื่อมต่อไม่ได้ และ Gemini หมดโควตา — กดปุ่ม "เปลี่ยน AI/โมเดล" ด้านบน'
                         : $label . ' ไม่สามารถเชื่อมต่อได้ — กดปุ่ม "เปลี่ยน AI/โมเดล" ด้านบน';
                 }
             } elseif (isset($ai_res['error_code']) && ($ai_res['error_code'] === 'gemini_quota_exceeded' || $ai_res['error_code'] === 'quota_exceeded')) {
-                $result    = $this->dnd_model->generate_offline_round($room);
+                $result    = $this->dnd_model->generate_offline_round($room, $username, $action_clean, $roll_info);
                 $bad_mod   = !empty($override['model']) ? $override['model'] : $override['provider'];
                 $ai_notice = 'โมเดล ' . $bad_mod . ' หมด Token/โควตาแล้ว! กรุณากดปุ่ม "เปลี่ยน AI/โมเดล" ด้านบน';
             } elseif (isset($ai_res['error_code']) && $ai_res['error_code'] === 'gemini_no_key') {
-                $result    = $this->dnd_model->generate_offline_round($room);
-                $ai_notice = 'ยังไม่ได้ตั้งค่า Gemini API Key — ใช้ Offline Story Engine ชั่วคราว';
+                $result    = $this->dnd_model->generate_offline_round($room, $username, $action_clean, $roll_info);
+                $ai_notice = 'ยังไม่ได้ตั้งค่า Gemini API Key — ใช้ Offline Story ชั่วคราว';
             } else {
-                $result = $this->dnd_model->generate_offline_round($room);
+                $result = $this->dnd_model->generate_offline_round($room, $username, $action_clean, $roll_info);
             }
         }
 
@@ -347,33 +464,23 @@ class Dnd extends CI_Controller
 
         $new_progress = min(100, (int)$room['quest_progress'] + $quest_delta);
 
-        // อัปเดต HP ของสมาชิกปาร์ตี้
-        $party = isset($room['party']) && is_array($room['party']) ? $room['party'] : [];
-        $alive_count = 0;
-        $actions = isset($room['round_actions']) && is_array($room['round_actions']) ? $room['round_actions'] : [];
-
-        foreach ($party as $p_name => $m) {
-            $cur_hp = (int)$m['hp'];
-            $max_hp = (int)$m['max_hp'];
-            // ถ้าผู้เล่นลงมือในรอบนี้ หรือโดนผลกระทบทั้งปาร์ตี้
-            if (isset($actions[$p_name]) || $hp_delta < 0) {
-                $cur_hp = max(0, min($max_hp, $cur_hp + $hp_delta));
-            }
-            $party[$p_name]['hp'] = $cur_hp;
-
-            if ($reward_item !== '' && isset($actions[$p_name])) {
-                $items = isset($party[$p_name]['items']) && is_array($party[$p_name]['items']) ? $party[$p_name]['items'] : [];
-                if (!in_array($reward_item, $items) && count($items) < 8) {
-                    $items[] = $reward_item;
-                    $party[$p_name]['items'] = $items;
-                }
-            }
-            if ($cur_hp > 0) {
-                $alive_count++;
+        // อัปเดต HP ของเจ้าของเทิร์น (และปาร์ตี้กรณีโดนผลกระทบหมู่)
+        if ($hp_delta !== 0 && isset($party[$username])) {
+            $party[$username]['hp'] = max(0, min((int)$party[$username]['max_hp'], (int)$party[$username]['hp'] + $hp_delta));
+        }
+        if ($reward_item !== '' && isset($party[$username])) {
+            $items = isset($party[$username]['items']) && is_array($party[$username]['items']) ? $party[$username]['items'] : [];
+            if (!in_array($reward_item, $items) && count($items) < 8) {
+                $items[] = $reward_item;
+                $party[$username]['items'] = $items;
             }
         }
 
-        // ตัดสินสถานะชนะ / แพ้
+        $alive_count = 0;
+        foreach ($party as $m) {
+            if ((int)$m['hp'] > 0) $alive_count++;
+        }
+
         $new_status = 'playing';
         $winner = null;
         if ($new_progress >= 100) {
@@ -383,6 +490,9 @@ class Dnd extends CI_Controller
             $new_status = 'lost';
             $winner = 'dungeon';
         }
+
+        // เลื่อนเทิร์นไปยังผู้เล่นที่ยังมีชีวิตคนถัดไปในลำดับสุ่ม
+        $next_turn_idx = $this->_next_alive_turn_index($turn_order, $party, $turn_idx);
 
         $choices = (isset($result['choices']) && is_array($result['choices']) && count($result['choices']) >= 2)
             ? array_slice(array_values($result['choices']), 0, 4)
@@ -396,34 +506,44 @@ class Dnd extends CI_Controller
         $history = isset($room['history']) && is_array($room['history']) ? $room['history'] : [];
         $history[] = [
             'round'    => (int)$room['round'],
+            'actor'    => $username,
             'text'     => (string)$result['narrative'],
             'provider' => $used_provider,
         ];
-        if (count($history) > 8) {
-            $history = array_slice($history, -8);
+        if (count($history) > 10) {
+            $history = array_slice($history, -10);
         }
 
         $update_data = [
-            'round'          => (int)$room['round'] + 1,
-            'quest_progress' => $new_progress,
-            'narrative'      => (string)$result['narrative'],
-            'story_summary'  => !empty($result['summary']) ? (string)$result['summary'] : $room['story_summary'],
-            'choices'        => $choices,
-            'current_dc'     => $next_dc,
-            'party'          => $party,
-            'round_actions'  => [],
-            'history'        => array_values($history),
-            'last_provider'  => $used_provider,
-            'ai_model'       => ($used_model !== '' && $used_model !== 'offline') ? $used_model : (isset($room['ai_model']) ? $room['ai_model'] : ''),
-            'last_ai_notice' => $ai_notice,
-            'status'         => $new_status,
-            'winner'         => $winner,
-            'updated_at'     => time(),
+            'round'              => (int)$room['round'] + 1,
+            'quest_progress'     => $new_progress,
+            'narrative'          => (string)$result['narrative'],
+            'story_summary'      => !empty($result['summary']) ? (string)$result['summary'] : $room['story_summary'],
+            'choices'            => $choices,
+            'current_dc'         => $next_dc,
+            'party'              => $party,
+            'current_turn_index' => $next_turn_idx,
+            'last_roll'          => [
+                'actor'       => $username,
+                'action'      => $action_clean,
+                'dc'          => (int)$room['current_dc'],
+                'needed_roll' => $roll_info['needed_roll'],
+                'raw'         => $roll_info['raw'],
+                'bonus'       => $roll_info['bonus'],
+                'total'       => $roll_info['total'],
+                'crit'        => $roll_info['crit'],
+            ],
+            'history'            => array_values($history),
+            'last_provider'      => $used_provider,
+            'ai_model'           => ($used_model !== '' && $used_model !== 'offline') ? $used_model : (isset($room['ai_model']) ? $room['ai_model'] : ''),
+            'last_ai_notice'     => $ai_notice,
+            'status'             => $new_status,
+            'winner'             => $winner,
+            'updated_at'         => time(),
         ];
 
         $this->firebase_lib->update('games/dnd', $room_id, $update_data);
 
-        // บันทึกสถิติเมื่อจบเกม
         if ($new_status === 'won' || $new_status === 'lost') {
             $is_win = ($new_status === 'won');
             foreach (array_keys($party) as $p_name) {
@@ -436,6 +556,41 @@ class Dnd extends CI_Controller
             'provider' => $used_provider,
             'outcome'  => $new_status,
         ]));
+    }
+
+    public function skip_turn($room_id)
+    {
+        $username = $this->session->userdata('username');
+        $room = $this->firebase_lib->get_by_key('games/dnd', $room_id);
+        if (!$room || $room['host'] !== $username || (isset($room['status']) && $room['status'] !== 'playing')) {
+            return $this->output->set_content_type('application/json')->set_output(json_encode(['status' => 'error']));
+        }
+
+        $turn_order = isset($room['turn_order']) && is_array($room['turn_order']) ? $room['turn_order'] : $room['players'];
+        $party      = isset($room['party']) && is_array($room['party']) ? $room['party'] : [];
+        $turn_idx   = isset($room['current_turn_index']) ? (int)$room['current_turn_index'] : 0;
+        $next_idx   = $this->_next_alive_turn_index($turn_order, $party, $turn_idx);
+
+        $this->firebase_lib->update('games/dnd', $room_id, [
+            'current_turn_index' => $next_idx,
+            'updated_at'         => time(),
+        ]);
+
+        return $this->output->set_content_type('application/json')->set_output(json_encode(['status' => 'ok']));
+    }
+
+    private function _next_alive_turn_index($turn_order, $party, $current_idx)
+    {
+        $n = count($turn_order);
+        if ($n === 0) return 0;
+        for ($step = 1; $step <= $n; $step++) {
+            $idx = ($current_idx + $step) % $n;
+            $p   = $turn_order[$idx];
+            if (!isset($party[$p]) || (int)$party[$p]['hp'] > 0) {
+                return $idx;
+            }
+        }
+        return ($current_idx + 1) % $n;
     }
 
     private function _record_stats($username, $is_win)
@@ -466,12 +621,12 @@ class Dnd extends CI_Controller
         $username = $this->session->userdata('username');
         $room = $this->firebase_lib->get_by_key('games/dnd', $room_id);
         if (!$room || $room['host'] !== $username) {
-            return $this->output->set_content_type('application/json')->set_output(json_encode(['status' => 'error', 'message' => 'เฉพาะ Host เท่านั้นที่เริ่มผจญภัยรอบใหม่ได้']));
+            return $this->output->set_content_type('application/json')->set_output(json_encode(['status' => 'error', 'message' => 'เฉพาะ Host เท่านั้นที่เริ่มรอบใหม่ได้']));
         }
 
         $new_room = $this->dnd_model->create_initial_room($room_id, $room['host'], $room['players'], [
-            'story_custom' => $room['story_theme'],
-            'goal_custom'  => $room['goal_objective'],
+            'ai_provider' => isset($room['ai_provider']) ? $room['ai_provider'] : 'gemini',
+            'ai_model'    => isset($room['ai_model']) ? $room['ai_model'] : '',
         ]);
         $this->firebase_lib->set('games/dnd', $room_id, $new_room);
 
@@ -494,9 +649,14 @@ class Dnd extends CI_Controller
                 } else {
                     $party = isset($room['party']) ? $room['party'] : [];
                     unset($party[$username]);
+                    $turn_order = isset($room['turn_order']) && is_array($room['turn_order'])
+                        ? array_values(array_filter($room['turn_order'], function ($p) use ($username) { return $p !== $username; }))
+                        : [];
                     $this->firebase_lib->update('games/dnd', $room_id, [
-                        'players' => $players,
-                        'party'   => $party,
+                        'players'            => $players,
+                        'party'              => $party,
+                        'turn_order'         => $turn_order,
+                        'current_turn_index' => 0,
                     ]);
                 }
             }

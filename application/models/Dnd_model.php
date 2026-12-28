@@ -3,7 +3,10 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 
 /**
  * Dnd_model — ตรรกะเกม AI D&D Adventure (1–15 คน)
- * จัดการบทบาท (Class), ทอยเต๋า d20, Rolling Summary สำหรับ AI และ Offline Fallback Engine
+ * รองรับ 3 เฟส:
+ * 1) voting_story: สุ่ม 10 เรื่อง (+5 เรื่องไม่ซ้ำจากคลังใหญ่) + โหวต/สุ่มเรื่อง
+ * 2) selecting_character: เลือกตัวละคร 8 อาชีพ (ซ้ำได้) หรือสุ่ม
+ * 3) playing: สุ่มลำดับเทิร์น, ทอยเต๋า d20 เฉพาะเหตุการณ์เสี่ยง, AI ดำเนินเรื่อง
  */
 class Dnd_model extends CI_Model
 {
@@ -12,8 +15,10 @@ class Dnd_model extends CI_Model
             'name'   => 'นักรบ (Warrior)',
             'icon'   => '⚔️',
             'stat'   => 'STR',
+            'str'    => 16,
+            'luck'   => 10,
             'bonus'  => 3,
-            'max_hp' => 30,
+            'max_hp' => 32,
             'item'   => 'ดาบเหล็กกล้า',
             'desc'   => 'พลังโจมตีสูง แข็งแกร่ง อึดทน (+3 ทอยเต๋า)',
         ],
@@ -21,6 +26,8 @@ class Dnd_model extends CI_Model
             'name'   => 'นักเวท (Mage)',
             'icon'   => '🔮',
             'stat'   => 'INT',
+            'str'    => 8,
+            'luck'   => 13,
             'bonus'  => 3,
             'max_hp' => 20,
             'item'   => 'คทาเวทมนตร์',
@@ -30,6 +37,8 @@ class Dnd_model extends CI_Model
             'name'   => 'โจร (Rogue)',
             'icon'   => '🗡️',
             'stat'   => 'DEX',
+            'str'    => 11,
+            'luck'   => 15,
             'bonus'  => 4,
             'max_hp' => 22,
             'item'   => 'ชุดสะเดาะกลอน',
@@ -39,8 +48,10 @@ class Dnd_model extends CI_Model
             'name'   => 'นักบวช (Cleric)',
             'icon'   => '✨',
             'stat'   => 'WIS',
+            'str'    => 10,
+            'luck'   => 14,
             'bonus'  => 3,
-            'max_hp' => 25,
+            'max_hp' => 26,
             'item'   => 'น้ำยาฟื้นฟูศักดิ์สิทธิ์',
             'desc'   => 'ฮีลเพื่อนและต้านทานคำสาป (+3 ทอยเต๋า)',
         ],
@@ -48,8 +59,10 @@ class Dnd_model extends CI_Model
             'name'   => 'พรานป่า (Ranger)',
             'icon'   => '🏹',
             'stat'   => 'DEX',
+            'str'    => 13,
+            'luck'   => 12,
             'bonus'  => 3,
-            'max_hp' => 24,
+            'max_hp' => 25,
             'item'   => 'ธนูยาวและเข็มทิศ',
             'desc'   => 'แกะรอยแม่นยำ โจมตีระยะไกล (+3 ทอยเต๋า)',
         ],
@@ -57,25 +70,65 @@ class Dnd_model extends CI_Model
             'name'   => 'อัศวินศักดิ์สิทธิ์ (Paladin)',
             'icon'   => '🛡️',
             'stat'   => 'CHA',
+            'str'    => 15,
+            'luck'   => 11,
             'bonus'  => 2,
-            'max_hp' => 32,
+            'max_hp' => 35,
             'item'   => 'โล่แห่งแสง',
             'desc'   => 'เลือดเยอะที่สุด ปกป้องปาร์ตี้และเจรจาเก่ง (+2 ทอยเต๋า)',
         ],
+        'bard' => [
+            'name'   => 'กวีพเนจร (Bard)',
+            'icon'   => '🎭',
+            'stat'   => 'LUCK',
+            'str'    => 9,
+            'luck'   => 18,
+            'bonus'  => 4,
+            'max_hp' => 22,
+            'item'   => 'พิณนำโชค',
+            'desc'   => 'ค่าโชคสูงสุด! พลิกสถานการณ์วิกฤตได้เสมอ (+4 ทอยเต๋า)',
+        ],
+        'alchemist' => [
+            'name'   => 'นักแปรธาตุ (Alchemist)',
+            'icon'   => '⚗️',
+            'stat'   => 'INT',
+            'str'    => 10,
+            'luck'   => 14,
+            'bonus'  => 3,
+            'max_hp' => 24,
+            'item'   => 'ระเบิดควันและน้ำยา',
+            'desc'   => 'ปรุงยาและใช้อุปกรณ์พลิกแพลงแก้เกม (+3 ทอยเต๋า)',
+        ],
     ];
 
-    public $story_presets = [
-        'dungeon'  => 'ดันเจี้ยนต้องสาปใต้ปราสาทโบราณที่เต็มไปด้วยกับดักและมอนสเตอร์',
-        'vampire'  => 'คฤหาสน์แวมไพร์กลางหุบเขาหมอกในคืนพระจันทร์สีเลือด',
-        'island'   => 'เกาะร้างปริศนาที่เต็มไปด้วยซากอารยธรรมและสัตว์ประหลาด',
-        'scifi'    => 'สถานีอวกาศร้างที่ระบบ AI หลักเกิดคลุ้มคลั่ง',
-    ];
-
-    public $goal_presets = [
-        'boss'     => 'ปราบบอสใหญ่ผู้ปกครองดินแดนนี้ให้สำเร็จ',
-        'artifact' => 'ตามหาอัญมณีโบราณครบ 3 ชิ้นและนำกลับมา',
-        'escape'   => 'ฝ่าด่านเอาชีวิตรอดและหนีออกจากพื้นที่อันตราย',
-        'rescue'   => 'ช่วยเหลือตัวประกันทั้งหมดให้รอดปลอดภัย',
+    /**
+     * คลังเนื้อเรื่อง + เป้าหมายขนาดใหญ่ (สุ่ม 10 ตัวเลือก และสุ่มเพิ่มทีละ 5 จากคลังกว้างนี้)
+     */
+    public $story_pool = [
+        ['id' => 'spirit_gems',     'icon' => '👻', 'world' => 'โลกแห่งวิญญาณอันลึกลับ',             'goal' => 'ตามหาอัญมณีวิญญาณทั้ง 3 ชิ้น'],
+        ['id' => 'treasure_hunt',   'icon' => '🏴‍☠️', 'world' => 'โลกแห่งการผจญภัยและมหาสมุทร',        'goal' => 'ตามล่าขุมทรัพย์โจรสลัดในตำนาน'],
+        ['id' => 'turtle_shells',   'icon' => '🐢', 'world' => 'อาณาจักรเต่ายักษ์โบราณ',             'goal' => 'ตามหากระดองศักดิ์สิทธิ์ที่หายสาบสูญ'],
+        ['id' => 'cursed_dungeon',  'icon' => '🏰', 'world' => 'ดันเจี้ยนต้องสาปใต้ปราสาทโบราณ',       'goal' => 'ปราบบอสมังกรผู้พิทักษ์ชั้นลึกสุด'],
+        ['id' => 'vampire_manor',   'icon' => '🦇', 'world' => 'คฤหาสน์แวมไพร์คืนพระจันทร์สีเลือด',    'goal' => 'ทำลายโลงศพราชันแวมไพร์ก่อนรุ่งสาง'],
+        ['id' => 'lost_island',     'icon' => '🏝️', 'world' => 'เกาะร้างปริศนาที่เต็มไปด้วยสัตว์ยักษ์', 'goal' => 'ซ่อมเรือและหนีออกจากเกาะให้รอด'],
+        ['id' => 'rogue_station',   'icon' => '🚀', 'world' => 'สถานีอวกาศร้างที่ระบบ AI คลุ้มคลั่ง',   'goal' => 'ปิดแกนกลาง AI ก่อนออกซิเจนหมด'],
+        ['id' => 'atlantis_deep',   'icon' => '🔱', 'world' => 'นครบาดาลแอตแลนติสใต้ท้องทะเล',        'goal' => 'กอบกู้ตรีศูลแห่งเทพสมุทร'],
+        ['id' => 'sky_citadel',     'icon' => '☁️', 'world' => 'นครลอยฟ้าเหนือหมู่เมฆ',               'goal' => 'จุดไฟประภาคารสวรรค์ทั้ง 4 ทิศ'],
+        ['id' => 'clockwork_city',  'icon' => '⚙️', 'world' => 'มหานครจักรกลไอน้ำที่เวลาหยุดเดิน',     'goal' => 'ไขลานนาฬิกาโลกให้กลับมาเดินอีกครั้ง'],
+        ['id' => 'frozen_temple',   'icon' => '❄️', 'world' => 'วิหารน้ำแข็งแห่งขั้วโลกเหนือ',         'goal' => 'ละลายคำสาปเหมันต์และช่วยราชินีน้ำแข็ง'],
+        ['id' => 'desert_pyramid',  'icon' => '🏜️', 'world' => 'พีระมิดต้องห้ามกลางทะเลทรายซาฮารา',     'goal' => 'ค้นหามงกุฎฟาโรห์และหนีคำสาปทราย'],
+        ['id' => 'shadow_forest',   'icon' => '🌲', 'world' => 'ป่าภูตต้องคำสาปที่ไร้แสงอาทิตย์',       'goal' => 'ช่วยเหลือตัวประกันจากรังปีศาจเงา'],
+        ['id' => 'dragon_volcano',  'icon' => '🌋', 'world' => 'เกาะภูเขาไฟรังมังกรเพลิง',             'goal' => 'ชิงไข่มังกรทองคำก่อนภูเขาไฟระเบิด'],
+        ['id' => 'cyber_tokyo',     'icon' => '🌆', 'world' => 'มหานครไซเบอร์พังก์ปี 2099',            'goal' => 'แฮ็กเซิร์ฟเวอร์องค์กรลับเพื่อเปิดโปงความจริง'],
+        ['id' => 'candy_kingdom',   'icon' => '🍭', 'world' => 'อาณาจักรขนมหวานที่ถูกแม่มดยึดครอง',     'goal' => 'ทวงคืนสูตรเค้กอมตะจากหอคอยช็อกโกแลต'],
+        ['id' => 'samurai_castle',  'icon' => '⛩️', 'world' => 'ปราสาทซามูไรยุคเซ็นโกคุต้องมนต์',      'goal' => 'ปลดปล่อยวิญญาณขุนศึกและปราบปีศาจโอนิ'],
+        ['id' => 'magic_academy',   'icon' => '🪄', 'world' => 'โรงเรียนเวทมนตร์ที่ประตูมิติเปิดออก',    'goal' => 'ปิดรอยแยกมิติและจับสัตว์วิเศษที่หลุดออกมา'],
+        ['id' => 'haunted_train',   'icon' => '🚂', 'world' => 'ขบวนรถไฟผีสิงที่วิ่งไม่รู้จบ',          'goal' => 'ไปให้ถึงหัวรถจักรเพื่อหยุดขบวนรถ'],
+        ['id' => 'giant_beanstalk', 'icon' => '🌱', 'world' => 'โลกบนต้นถั่วยักษ์ของเหล่ายักษ์',       'goal' => 'ขโมยพิณทองคำและไต่ลงมาอย่างปลอดภัย'],
+        ['id' => 'slime_valley',    'icon' => '🟢', 'world' => 'หุบเขาสไลม์หลากสีที่กำลังกลืนกินเมือง', 'goal' => 'ตามหาราชาสไลม์และเจรจาสงบศึก'],
+        ['id' => 'dino_valley',     'icon' => '🦖', 'world' => 'หุบเขาดึกดำบรรพ์ยุคไดโนเสาร์',        'goal' => 'เปิดประตูเวลากลับสู่ยุคปัจจุบันให้ทัน'],
+        ['id' => 'mirror_world',    'icon' => '🪞', 'world' => 'โลกกลับด้านในกระจกเงา',              'goal' => 'เอาชนะร่างเงาของตัวเองเพื่อกลับโลกจริง'],
+        ['id' => 'star_odyssey',    'icon' => '🌌', 'world' => 'กาแล็กซีขอบจักรวาลที่ไร้กฎเกณฑ์',       'goal' => 'ค้นหาดาวเคราะห์แห่งใหม่ให้มวลมนุษย์'],
     ];
 
     public function __construct()
@@ -83,22 +136,44 @@ class Dnd_model extends CI_Model
         parent::__construct();
     }
 
-    public function create_member_state($username, $role_key = 'warrior')
+    /**
+     * สุ่มเลือกเรื่องจากคลังกว้าง (หลีกเลี่ยงเรื่องที่เคยเห็นแล้ว)
+     */
+    public function pick_story_options($count = 10, $exclude_ids = [])
+    {
+        $exclude_map = array_flip(is_array($exclude_ids) ? $exclude_ids : []);
+        $available = [];
+        foreach ($this->story_pool as $item) {
+            if (!isset($exclude_map[$item['id']])) {
+                $available[] = $item;
+            }
+        }
+        if (count($available) < $count) {
+            $available = $this->story_pool;
+        }
+        shuffle($available);
+        return array_slice($available, 0, $count);
+    }
+
+    public function create_member_state($username, $role_key = 'warrior', $selected = false)
     {
         if (!isset($this->classes[$role_key])) {
             $role_key = 'warrior';
         }
         $cls = $this->classes[$role_key];
         return [
-            'username' => $username,
-            'role'     => $role_key,
-            'role_name'=> $cls['name'],
-            'icon'     => $cls['icon'],
-            'stat'     => $cls['stat'],
-            'bonus'    => $cls['bonus'],
-            'hp'       => $cls['max_hp'],
-            'max_hp'   => $cls['max_hp'],
-            'items'    => [$cls['item']],
+            'username'      => $username,
+            'role'          => $role_key,
+            'role_name'     => $cls['name'],
+            'icon'          => $cls['icon'],
+            'stat'          => $cls['stat'],
+            'str'           => $cls['str'],
+            'luck'          => $cls['luck'],
+            'bonus'         => $cls['bonus'],
+            'hp'            => $cls['max_hp'],
+            'max_hp'        => $cls['max_hp'],
+            'items'         => [$cls['item']],
+            'role_selected' => (bool)$selected,
         ];
     }
 
@@ -110,126 +185,143 @@ class Dnd_model extends CI_Model
         }
         $players = array_slice($players, 0, 15);
 
-        $story_key = isset($settings['story_preset']) ? $settings['story_preset'] : 'dungeon';
-        $goal_key  = isset($settings['goal_preset']) ? $settings['goal_preset'] : 'boss';
-        $story_text = !empty($settings['story_custom'])
-            ? trim((string)$settings['story_custom'])
-            : (isset($this->story_presets[$story_key]) ? $this->story_presets[$story_key] : $this->story_presets['dungeon']);
-        $goal_text = !empty($settings['goal_custom'])
-            ? trim((string)$settings['goal_custom'])
-            : (isset($this->goal_presets[$goal_key]) ? $this->goal_presets[$goal_key] : $this->goal_presets['boss']);
-
         $role_keys = array_keys($this->classes);
         $party = [];
         foreach ($players as $idx => $p) {
             $default_role = $role_keys[$idx % count($role_keys)];
-            $party[$p] = $this->create_member_state($p, $default_role);
+            $party[$p] = $this->create_member_state($p, $default_role, false);
         }
-
-        $opening = "การผจญภัยเริ่มต้นขึ้น! ปาร์ตี้ {$this->_party_count_text(count($players))} ก้าวเข้าสู่「{$story_text}」 โดยมีเป้าหมายคือ「{$goal_text}」 เบื้องหน้ามีประตูหินโบราณและเสียงฝีเท้าปริศนาดังก้องมาจากความมืด...";
 
         $ai_provider = isset($settings['ai_provider']) && in_array($settings['ai_provider'], ['gemini', 'ollama', 'opencode', 'offline'], true)
             ? $settings['ai_provider']
             : 'gemini';
         $ai_model = isset($settings['ai_model']) ? trim((string)$settings['ai_model']) : '';
 
+        $initial_options = $this->pick_story_options(10, []);
+        $seen_ids = array_map(function ($s) { return $s['id']; }, $initial_options);
+
+        // รองรับกรณี Host กรอกฉาก/เป้าหมายเฉพาะมาเองจาก Lobby
+        $custom_world = !empty($settings['story_custom']) ? trim((string)$settings['story_custom']) : '';
+        $custom_goal  = !empty($settings['goal_custom']) ? trim((string)$settings['goal_custom']) : '';
+        if ($custom_world !== '' || $custom_goal !== '') {
+            array_unshift($initial_options, [
+                'id'    => 'custom_host',
+                'icon'  => '✨',
+                'world' => $custom_world !== '' ? $custom_world : 'โลกผจญภัยที่หัวห้องกำหนด',
+                'goal'  => $custom_goal !== '' ? $custom_goal : 'พิชิตภารกิจลับของหัวห้อง',
+            ]);
+            $initial_options = array_slice($initial_options, 0, 10);
+        }
+
         return [
-            'id'             => $room_id,
-            'host'           => $host,
-            'players'        => $players,
-            'story_theme'    => $story_text,
-            'goal_objective' => $goal_text,
-            'ai_provider'    => $ai_provider,
-            'ai_model'       => $ai_model,
-            'last_ai_notice' => '',
-            'story_summary'  => "ปาร์ตี้เพิ่งเริ่มต้นภารกิจใน {$story_text} เพื่อ {$goal_text}",
-            'narrative'      => $opening,
-            'choices'        => [
-                'สำรวจร่องรอยและกับดักรอบประตูอย่างระมัดระวัง',
-                'บุกเปิดประตูเข้าไปเผชิญหน้าทันที',
-                'ร่ายเวท/ใช้ทักษะตรวจสอบเสียงปริศนาในความมืด',
-                'ตั้งแถวป้องกันและวางแผนกับเพื่อนร่วมปาร์ตี้',
-            ],
-            'current_dc'     => 11,
-            'round'          => 1,
-            'quest_progress' => 0,
-            'party'          => $party,
-            'round_actions'  => [],
-            'history'        => [
-                ['round' => 0, 'text' => $opening, 'provider' => 'system'],
-            ],
-            'last_provider'  => 'system',
-            'status'         => 'playing', // playing | won | lost
-            'winner'         => null,
-            'created_at'     => time(),
-            'updated_at'     => time(),
+            'id'                 => $room_id,
+            'host'               => $host,
+            'players'            => $players,
+            'phase'              => 'voting_story', // voting_story -> selecting_character -> playing
+            'status'             => 'voting_story',
+            'story_options'      => $initial_options,
+            'seen_story_ids'     => $seen_ids,
+            'story_votes'        => [],
+            'story_theme'        => '',
+            'goal_objective'     => '',
+            'ai_provider'        => $ai_provider,
+            'ai_model'           => $ai_model,
+            'last_ai_notice'     => '',
+            'story_summary'      => '',
+            'narrative'          => '',
+            'choices'            => [],
+            'current_dc'         => 11,
+            'round'              => 1,
+            'quest_progress'     => 0,
+            'party'              => $party,
+            'turn_order'         => [],
+            'current_turn_index' => 0,
+            'last_roll'          => null,
+            'history'            => [],
+            'last_provider'      => 'system',
+            'winner'             => null,
+            'created_at'         => time(),
+            'updated_at'         => time(),
         ];
     }
 
-    private function _party_count_text($count)
+    /**
+     * ตรวจว่าการกระทำนี้ต้องทอยเต๋าหรือไม่ (เดิน/มองดู/คุยเบาๆ ไม่ต้องทอย)
+     */
+    public function requires_dice_roll($action_text)
     {
-        return $count . ' นักผจญภัย';
+        $text = mb_strtolower(trim((string)$action_text));
+        if ($text === '') return true;
+
+        $risky_keywords = ['โจมตี', 'สู้', 'ฟัน', 'ยิง', 'ร่าย', 'ปลด', 'กับดัก', 'ขโมย', 'ลอบ', 'หนี', 'พัง', 'บุก', 'กระโดด', 'ปีน', 'เปิดประตู', 'แฮ็ก', 'เจรจา', 'ขู่', 'ช่วย', 'ฮีล', 'รักษา', 'ปา', 'ใช้ไอเท็ม'];
+        foreach ($risky_keywords as $kw) {
+            if (mb_strpos($text, $kw) !== false) {
+                return true;
+            }
+        }
+
+        $safe_keywords = ['เดิน', 'มอง', 'ดูรอบ', 'ฟัง', 'คุยกับเพื่อน', 'พัก', 'สังเกต', 'ถาม', 'รอ'];
+        foreach ($safe_keywords as $kw) {
+            if (mb_strpos($text, $kw) !== false) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
-     * ทอยลูกเต๋า d20 พร้อมบวกโบนัสของบทบาท
+     * ทอยลูกเต๋า d20 พร้อมโบนัสบทบาท & ค่า LUCK
      */
     public function roll_d20($role_key)
     {
-        $bonus = isset($this->classes[$role_key]['bonus']) ? (int)$this->classes[$role_key]['bonus'] : 2;
+        $cls = isset($this->classes[$role_key]) ? $this->classes[$role_key] : $this->classes['warrior'];
+        $bonus = (int)$cls['bonus'];
+        $luck_bonus = ((int)$cls['luck'] >= 15) ? 1 : 0;
         $raw   = rand(1, 20);
-        $total = $raw + $bonus;
+        $total = $raw + $bonus + $luck_bonus;
         return [
-            'raw'   => $raw,
-            'bonus' => $bonus,
-            'total' => $total,
-            'crit'  => ($raw === 20) ? 'crit_success' : (($raw === 1) ? 'crit_fail' : 'normal'),
+            'raw'        => $raw,
+            'bonus'      => $bonus + $luck_bonus,
+            'total'      => $total,
+            'crit'       => ($raw === 20) ? 'crit_success' : (($raw === 1) ? 'crit_fail' : 'normal'),
+            'needed_roll'=> true,
         ];
     }
 
     /**
-     * สร้าง System + User Prompt แบบประหยัด Token (Rolling Summary ~500-800 tokens)
+     * สร้าง Prompt แบบ Turn-Based + Rolling Summary (~500-800 tokens)
      */
-    public function build_ai_prompts($room)
+    public function build_turn_ai_prompts($room, $actor, $action_text, $roll_info)
     {
-        $system = 'คุณคือ Dungeon Master (DM) เกม D&D ภาษาไทยที่เล่าเรื่องสนุก กระชับ ตื่นเต้น และยุติธรรม '
+        $system = 'คุณคือ Dungeon Master (DM) เกม D&D ภาษาไทย เล่าเรื่องสนุก ตื่นเต้น และสร้างเหตุการณ์ไม่คาดคิด (เช่น มังกรโผล่ กับดักลับ หรือเจอสมบัติ) '
             . 'ตอบกลับเป็น JSON Object เท่านั้น ห้ามมีข้อความนอก JSON โดยมีโครงสร้างนี้เท่านั้น: '
-            . '{"narrative":"เล่าผลลัพธ์รอบนี้และสถานการณ์ถัดไป 3-5 ประโยค","summary":"สรุปเนื้อเรื่องสะสมสั้นๆ ไม่เกิน 2 ประโยค",'
+            . '{"narrative":"เล่าผลลัพธ์ตาของตัวละครนี้และเหตุการณ์ถัดไป 3-4 ประโยค","summary":"สรุปเนื้อเรื่องสะสมสั้นๆ ไม่เกิน 2 ประโยค",'
             . '"choices":["ตัวเลือกที่ 1","ตัวเลือกที่ 2","ตัวเลือกที่ 3","ตัวเลือกที่ 4"],'
-            . '"next_dc":12,"hp_delta":0,"quest_delta":20,"reward_item":"","outcome_status":"playing"} '
-            . 'กติกา: quest_delta อยู่ระหว่าง 5 ถึง 30 ถ้าสำเร็จเยอะ, hp_delta อยู่ระหว่าง -8 ถึง +5, next_dc อยู่ระหว่าง 9 ถึง 16, '
-            . 'outcome_status เป็น "playing" หรือ "won" (เมื่อภารกิจครบ 100%) หรือ "lost"';
+            . '"next_dc":12,"hp_delta":0,"quest_delta":18,"reward_item":"","outcome_status":"playing"} '
+            . 'กติกา: quest_delta อยู่ระหว่าง 5 ถึง 30, hp_delta อยู่ระหว่าง -8 ถึง +6, next_dc อยู่ระหว่าง 9 ถึง 16, '
+            . 'outcome_status เป็น "playing" หรือ "won" หรือ "lost"';
 
         $party = isset($room['party']) && is_array($room['party']) ? $room['party'] : [];
-        $alive = 0;
-        $hp_sum = 0;
-        foreach ($party as $m) {
-            if ((int)$m['hp'] > 0) {
-                $alive++;
-                $hp_sum += (int)$m['hp'];
-            }
-        }
-        $avg_hp = $alive > 0 ? round($hp_sum / $alive) : 0;
-
-        $actions = isset($room['round_actions']) && is_array($room['round_actions']) ? $room['round_actions'] : [];
-        $action_lines = [];
+        $member = isset($party[$actor]) ? $party[$actor] : $this->create_member_state($actor, 'warrior', true);
         $dc = isset($room['current_dc']) ? (int)$room['current_dc'] : 11;
-        foreach ($actions as $uname => $act) {
-            $role_name = isset($party[$uname]['role_name']) ? $party[$uname]['role_name'] : 'นักผจญภัย';
-            $total = isset($act['roll']['total']) ? (int)$act['roll']['total'] : 10;
-            $crit  = isset($act['roll']['crit']) ? $act['roll']['crit'] : 'normal';
-            $pass  = ($crit === 'crit_success' || ($crit !== 'crit_fail' && $total >= $dc)) ? 'สำเร็จ' : 'พลาด';
-            $tag   = ($crit === 'crit_success') ? ' [CRIT 20!]' : (($crit === 'crit_fail') ? ' [CRIT FAIL 1!]' : '');
-            $action_lines[] = "- {$uname} ({$role_name}): {$act['action']} | ทอยได้ {$total}/DC {$dc} ({$pass}){$tag}";
+
+        if (empty($roll_info['needed_roll'])) {
+            $roll_desc = 'การกระทำทั่วไป (สำเร็จอัตโนมัติ ไม่ต้องทอยเต๋า)';
+        } else {
+            $pass = ($roll_info['crit'] === 'crit_success' || ($roll_info['crit'] !== 'crit_fail' && $roll_info['total'] >= $dc)) ? 'สำเร็จ' : 'พลาด';
+            $tag  = ($roll_info['crit'] === 'crit_success') ? ' [CRIT 20!]' : (($roll_info['crit'] === 'crit_fail') ? ' [CRIT FAIL 1!]' : '');
+            $roll_desc = "ทอย d20 ได้ {$roll_info['total']}/DC {$dc} ({$pass}){$tag}";
         }
 
-        $user = "ฉาก/เรื่อง: {$room['story_theme']}\n"
+        $user = "โลก/ฉาก: {$room['story_theme']}\n"
             . "เป้าหมายหลัก: {$room['goal_objective']}\n"
             . "สรุปก่อนหน้า: {$room['story_summary']}\n"
-            . "รอบที่: {$room['round']} | ความคืบหน้าปัจจุบัน: {$room['quest_progress']}% | ผู้รอดชีวิต: {$alive} คน (HP เฉลี่ย {$avg_hp})\n"
-            . "การกระทำของปาร์ตี้รอบนี้:\n"
-            . (!empty($action_lines) ? implode("\n", $action_lines) : '- ปาร์ตี้กำลังเฝ้าสังเกตการณ์') . "\n"
-            . "จงเล่าผลลัพธ์ของรอบนี้ อัปเดต summary และเสนอ 4 ตัวเลือกสำหรับรอบถัดไปเป็น JSON";
+            . "รอบที่: {$room['round']} | ความคืบหน้าภารกิจ: {$room['quest_progress']}%\n"
+            . "ผู้เล่นเจ้าของเทิร์น: {$actor} ({$member['role_name']}, HP {$member['hp']}/{$member['max_hp']}, STR {$member['str']}, LUCK {$member['luck']})\n"
+            . "การกระทำ: {$action_text}\n"
+            . "ผลลัพธ์ลูกเต๋า: {$roll_desc}\n"
+            . "จงเล่าผลลัพธ์ อัปเดต summary และเสนอ 4 ตัวเลือกสำหรับคนถัดไปเป็น JSON";
 
         return [$system, $user];
     }
@@ -237,37 +329,34 @@ class Dnd_model extends CI_Model
     /**
      * Offline Story Engine (3 เส้นเรื่องใหญ่แบบหลายบท ไม่ใช้ Token เลย)
      */
-    public function generate_offline_round($room)
+    public function generate_offline_round($room, $actor = '', $action_text = '', $roll_info = null)
     {
-        $actions = isset($room['round_actions']) && is_array($room['round_actions']) ? $room['round_actions'] : [];
         $dc = isset($room['current_dc']) ? (int)$room['current_dc'] : 11;
-
-        $pass_count = 0;
-        $total_count = count($actions);
         $has_crit_20 = false;
         $has_crit_1  = false;
 
-        foreach ($actions as $act) {
-            $crit = isset($act['roll']['crit']) ? $act['roll']['crit'] : 'normal';
-            $tot  = isset($act['roll']['total']) ? (int)$act['roll']['total'] : 10;
-            if ($crit === 'crit_success') {
-                $has_crit_20 = true;
-                $pass_count++;
-            } elseif ($crit === 'crit_fail') {
-                $has_crit_1 = true;
-            } elseif ($tot >= $dc) {
-                $pass_count++;
+        if (is_array($roll_info)) {
+            if (empty($roll_info['needed_roll'])) {
+                $tier = 'success';
+                $roll_text = 'ทำได้สำเร็จอย่างราบรื่น';
+            } else {
+                $crit = isset($roll_info['crit']) ? $roll_info['crit'] : 'normal';
+                $tot  = isset($roll_info['total']) ? (int)$roll_info['total'] : 10;
+                $has_crit_20 = ($crit === 'crit_success');
+                $has_crit_1  = ($crit === 'crit_fail');
+                $tier = ($has_crit_20 || (!$has_crit_1 && $tot >= $dc)) ? 'success' : (($tot >= $dc - 3 && !$has_crit_1) ? 'partial' : 'fail');
+                $roll_text = "ทอยได้ {$tot}/DC {$dc}";
             }
+        } else {
+            $tier = 'partial';
+            $roll_text = 'ดำเนินเหตุการณ์';
         }
-
-        $ratio = $total_count > 0 ? ($pass_count / $total_count) : 0.5;
-        $tier  = ($ratio >= 0.6 || $has_crit_20) ? 'success' : (($ratio >= 0.35) ? 'partial' : 'fail');
 
         $theme_text = isset($room['story_theme']) ? (string)$room['story_theme'] : '';
         $arc = 'dungeon';
-        if (mb_stripos($theme_text, 'แวมไพร์') !== false || mb_stripos($theme_text, 'คฤหาสน์') !== false) {
+        if (mb_stripos($theme_text, 'แวมไพร์') !== false || mb_stripos($theme_text, 'ผี') !== false || mb_stripos($theme_text, 'วิญญาณ') !== false || mb_stripos($theme_text, 'เงา') !== false) {
             $arc = 'vampire';
-        } elseif (mb_stripos($theme_text, 'เกาะ') !== false || mb_stripos($theme_text, 'อวกาศ') !== false || mb_stripos($theme_text, 'สถานี') !== false) {
+        } elseif (mb_stripos($theme_text, 'เกาะ') !== false || mb_stripos($theme_text, 'อวกาศ') !== false || mb_stripos($theme_text, 'มหาสมุทร') !== false || mb_stripos($theme_text, 'ไซเบอร์') !== false) {
             $arc = 'survival';
         }
 
@@ -277,88 +366,88 @@ class Dnd_model extends CI_Model
         $chapters = [
             'dungeon' => [
                 0 => [
-                    'success' => 'ปาร์ตี้ปลดกลไกประตูลับหน้าสุสานได้สำเร็จ! พบร่องรอยคบไฟและหีบเสบียงของนักผจญภัยรุ่นก่อน พร้อมแผนที่มุ่งสู่โถงกลาง',
-                    'partial' => 'ประตูหินเปิดออกพร้อมเสียงดังสนั่น กองทัพโครงกระดูกยามเฝ้าประตูโผล่มาปะทะ ปาร์ตี้ฝ่าวงล้อมมาได้แต่เสียเลือดเล็กน้อย',
+                    'success' => 'ปาร์ตี้ปลดกลไกประตูลับได้สำเร็จ! พบร่องรอยคบไฟและหีบเสบียงของนักผจญภัยรุ่นก่อน พร้อมแผนที่มุ่งสู่โถงกลาง',
+                    'partial' => 'ประตูหินเปิดออกพร้อมเสียงดังสนั่น กองทัพโครงกระดูกโผล่มาปะทะ ปาร์ตี้ฝ่าวงล้อมมาได้แต่เสียเลือดเล็กน้อย',
                     'fail'    => 'กับดักลูกธนูอาบยาพิษทำงาน! ปาร์ตี้หลบไม่ทันบางส่วนก่อนจะพังประตูเข้าไปในโถงมืดได้',
                     'item'    => 'คบเพลิงนิรันดร์',
-                    'choices' => ['เดินเลียบกำแพงตรวจหากับดักในโถงกลาง', 'บุกโจมตีกองลาดตระเวนออร์คที่เห็นข้างหน้า', 'เปิดอ่านจารึกโบราณเพื่อหากุญแจลับ', 'ตั้งค่ายพักสั้นๆ พันแผลและเสริมเกราะ'],
+                    'choices' => ['เดินเลียบกำแพงตรวจหากับดักในโถงกลาง', 'บุกโจมตีกองลาดตระเวนที่เห็นข้างหน้า', 'เปิดอ่านจารึกโบราณเพื่อหากุญแจลับ', 'ตั้งค่ายพักสั้นๆ พันแผลและเสริมเกราะ'],
                 ],
                 1 => [
                     'success' => 'โถงอัศวินต้องสาปถูกเคลียร์อย่างรวดเร็ว! คุณค้นพบห้องคลังแสงลับที่มีอาวุธเรืองแสงรออยู่',
-                    'partial' => 'มิโนทอร์ผู้พิทักษ์พุ่งเข้าชนแนวหน้า ปาร์ตี้ช่วยกันต้านไว้ได้แต่เหนื่อยล้าไม่น้อย',
+                    'partial' => 'ผู้พิทักษ์ร่างยักษ์พุ่งเข้าชนแนวหน้า ปาร์ตี้ช่วยกันต้านไว้ได้แต่เหนื่อยล้าไม่น้อย',
                     'fail'    => 'พื้นห้องถล่มลงสู่ชั้นใต้ดินลึก! ทุกคนร่วงกระแทกพื้นและต้องรีบตั้งสติสู้กับฝูงค้างคาวปีศาจ',
                     'item'    => 'ดาบเพลิงโบราณ',
-                    'choices' => ['ข้ามสะพานโซ่เหนือลาวาไปยังประตูบอส', 'ลอบเข้าไปขโมยกุญแจจากผู้คุมเงา', 'ใช้เวทและทักษะส่องแสงสลายคำสาป', 'ร่วมมือกันเปิดประตูเหล็กยักษ์พร้อมกัน'],
+                    'choices' => ['ข้ามสะพานโซ่ไปยังประตูใหญ่', 'ลอบเข้าไปขโมยกุญแจจากผู้คุมเงา', 'ร่ายเวทและทักษะส่องแสงสลายคำสาป', 'ร่วมมือกันเปิดประตูเหล็กยักษ์พร้อมกัน'],
                 ],
                 2 => [
-                    'success' => 'สะพานแห่งไฟถูกข้ามผ่านอย่างเหนือชั้น! เบื้องหน้าคือบัลลังก์ของจอมมารผู้เฝ้าเป้าหมาย「' . $room['goal_objective'] . '」',
-                    'partial' => 'การต่อสู้หน้าประตูบอสดุเดือดเลือดพล่าน แต่ปาร์ตี้ยังรวมพลังกันเปิดทางเข้าไปประจันหน้าบอสได้',
-                    'fail'    => 'คลื่นคำสาปของจอมมารซัดเข้าใส่ปาร์ตี้เต็มๆ ก่อนเข้าห้องโถงใหญ่ ทุกคนบาดเจ็บแต่ยังถอยไม่ได้',
+                    'success' => 'สะพานอันตรายถูกข้ามผ่านอย่างเหนือชั้น! เบื้องหน้าคือบัลลังก์ของผู้เฝ้าเป้าหมาย「' . $room['goal_objective'] . '」',
+                    'partial' => 'การต่อสู้หน้าประตูบอสดุเดือดเลือดพล่าน แต่ปาร์ตี้ยังรวมพลังกันเปิดทางเข้าไปประจันหน้าได้',
+                    'fail'    => 'คลื่นคำสาปรุนแรงซัดเข้าใส่ปาร์ตี้เต็มๆ ก่อนเข้าโถงใหญ่ ทุกคนบาดเจ็บแต่ยังถอยไม่ได้',
                     'item'    => 'เกราะเกล็ดมังกร',
-                    'choices' => ['ประสานท่าไม้ตายโจมตีจุดอ่อนบอสทันที!', 'ล่อให้บอสติดกับดักเสาหินในห้อง', 'ร่ายพลังป้องกันและฮีลปาร์ตี้เต็มกำลัง', 'ฉวยจังหวะชิงเป้าหมายหลักท่ามกลางความชุลมุน'],
+                    'choices' => ['ประสานท่าไม้ตายโจมตีจุดอ่อนทันที!', 'ล่อให้ศัตรูติดกับดักเสาหินในห้อง', 'ร่ายพลังป้องกันและฮีลปาร์ตี้เต็มกำลัง', 'ฉวยจังหวะชิงเป้าหมายหลักท่ามกลางความชุลมุน'],
                 ],
                 3 => [
-                    'success' => 'การโจมตีครั้งสุดท้ายปิดฉากบอสลงอย่างงดงาม! แสงสว่างสาดส่องทั่วดันเจี้ยน ปาร์ตี้บรรลุเป้าหมาย「' . $room['goal_objective'] . '」!',
-                    'partial' => 'แม้บอสจะฮึดสู้เฮือกสุดท้ายจนทุกคนสะบักสะบอม แต่ปาร์ตี้ก็โค่นมันลงและคว้าชัยชนะมาได้!',
-                    'fail'    => 'บอสคำรามกึกก้องและโต้กลับอย่างรุนแรง! ปาร์ตี้ต้องทุ่มสุดตัวในจังหวะถัดไปเพื่อปิดเกม',
-                    'item'    => 'มงกุฎผู้พิชิตดันเจี้ยน',
-                    'choices' => ['ปิดบัญชีบอสด้วยพลังทั้งหมดที่มี!', 'ประคองเพื่อนที่บาดเจ็บแล้วโต้กลับ', 'ใช้ไอเท็มที่เก็บมาปลิดชีพศัตรู', 'รวบรวมพลังปาร์ตี้พุ่งเข้าใส่พร้อมกัน'],
+                    'success' => 'การโจมตีครั้งสุดท้ายปิดฉากลงอย่างงดงาม! ปาร์ตี้บรรลุเป้าหมาย「' . $room['goal_objective'] . '」สำเร็จ!',
+                    'partial' => 'แม้ศัตรูจะฮึดสู้เฮือกสุดท้ายจนทุกคนสะบักสะบอม แต่ปาร์ตี้ก็โค่นมันลงและคว้าชัยชนะมาได้!',
+                    'fail'    => 'บอสคำรามกึกก้องและโต้กลับอย่างรุนแรง! ปาร์ตี้ต้องทุ่มสุดตัวในเทิร์นถัดไปเพื่อปิดเกม',
+                    'item'    => 'มงกุฎผู้พิชิต',
+                    'choices' => ['ปิดบัญชีด้วยพลังทั้งหมดที่มี!', 'ประคองเพื่อนที่บาดเจ็บแล้วโต้กลับ', 'ใช้ไอเท็มที่เก็บมาปลิดชีพศัตรู', 'รวบรวมพลังปาร์ตี้พุ่งเข้าใส่พร้อมกัน'],
                 ],
             ],
             'vampire' => [
                 0 => [
-                    'success' => 'ปาร์ตี้แอบเข้าทางเรือนกระจกหลังคฤหาสน์ได้เงียบกริบ และเจอบันทึกจุดอ่อนของเคานต์แวมไพร์!',
-                    'partial' => 'สุนัขล่าเนื้อปีศาจเห่าเตือนภัย! ทุกคนช่วยกันปราบมันลงได้แต่คฤหาสน์เริ่มตื่นตัวแล้ว',
-                    'fail'    => 'หมอกเลือดหนาทึบดูดพลังชีวิตของปาร์ตี้ขณะฝ่ารั้วเหล็กเข้ามาในโถงคฤหาสน์',
-                    'item'    => 'ยันต์เงินกันแวมไพร์',
-                    'choices' => ['ขึ้นบันไดวนไปยังห้องสมุดต้องห้าม', 'สำรวจโลงศพในห้องใต้ดินอย่างระมัดระวัง', 'เปิดม่านให้แสงจันทร์ส่องทะลุห้องโถง', 'สะกดรอยตามพ่อบ้านลึกลับที่เดินผ่านไป'],
+                    'success' => 'สำรวจเส้นทางเรือนกระจกและสุสานได้อย่างเงียบกริบ และเจอบันทึกจุดอ่อนของเจ้าแห่งรัตติกาล!',
+                    'partial' => 'วิญญาณ/สุนัขล่าเนื้อส่งเสียงเตือนภัย! ปาร์ตี้ปราบมันลงได้แต่ศัตรูเริ่มรู้ตัวแล้ว',
+                    'fail'    => 'หมอกมืดหนาทึบดูดพลังชีวิตขณะฝ่ารั้วอาคมเข้ามา',
+                    'item'    => 'ยันต์เงินศักดิ์สิทธิ์',
+                    'choices' => ['ขึ้นบันไดวนไปยังห้องสมุดต้องห้าม', 'สำรวจห้องใต้ดินอย่างระมัดระวัง', 'เปิดม่านให้แสงส่องทะลุห้องโถง', 'สะกดรอยตามเงาลึกลับที่เดินผ่านไป'],
                 ],
                 1 => [
-                    'success' => 'ในห้องสมุดต้องห้าม คุณพบกลไกหนังสือลับและอาวุธเงินที่ซ่อนไว้สำหรับปราบขุนนางรัตติกาล',
-                    'partial' => 'ข้ารับใช้แวมไพร์ซุ่มโจมตีจากเงามืด ปาร์ตี้ไล่ต้อนพวกมันหนีไปได้พร้อมแผลถลอก',
-                    'fail'    => 'ภาพวาดต้องสาปปลดปล่อยคลื่นหวาดกลัว ทำให้ปาร์ตี้สับสนและโดนโจมตีทีเผลอ',
-                    'item'    => 'ลิ่มไม้โอ๊คศักดิ์สิทธิ์',
-                    'choices' => ['บุกทะลวงสู่หอคอยนาฬิกากลางคฤหาสน์', 'ทำลายกระจกมนตราที่คอยฟื้นพลังให้ศัตรู', 'ซุ่มรอจังหวะโจมตีขบวนองครักษ์แวมไพร์', 'ฟื้นฟูพลังปาร์ตี้ก่อนขึ้นชั้นบนสุด'],
+                    'success' => 'พบกลไกหนังสือลับและอาวุธปราบวิญญาณที่ซ่อนไว้สำหรับภารกิจนี้!',
+                    'partial' => 'บริวารเงามืดซุ่มโจมตีจากด้านหลัง ปาร์ตี้ไล่ต้อนพวกมันหนีไปได้พร้อมแผลถลอก',
+                    'fail'    => 'ภาพวาดต้องสาปปลดปล่อยคลื่นหวาดกลัว ทำให้เสียจังหวะและโดนโจมตีทีเผลอ',
+                    'item'    => 'ตะเกียงวิญญาณ',
+                    'choices' => ['บุกทะลวงสู่หอคอยกลาง', 'ทำลายกระจกมนตราที่คอยฟื้นพลังให้ศัตรู', 'ซุ่มรอจังหวะโจมตีขบวนองครักษ์', 'ฟื้นฟูพลังปาร์ตี้ก่อนขึ้นชั้นบนสุด'],
                 ],
                 2 => [
-                    'success' => 'เสียงระฆังเที่ยงคืนดังก้อง! ปาร์ตี้ทำลายแหล่งพลังเลือดและเปิดประตูห้องบัลลังก์สีชาดได้สำเร็จ',
-                    'partial' => 'ฝูงค้างคาวโลหิตโถมเข้าขวางทาง แต่ปาร์ตี้ฝ่าขึ้นไปประจันหน้ากับเจ้าแห่งรัตติกาลจนได้',
-                    'fail'    => 'กับดักเวทเลือดทำงานทั่วห้องโถง ปาร์ตี้เสียเลือดหนักแต่ประตูห้องบอสอยู่ตรงหน้าแล้ว',
+                    'success' => 'เสียงระฆังดังก้อง! ปาร์ตี้ทำลายแหล่งพลังมืดและเปิดประตูสู่จุดหมายได้สำเร็จ',
+                    'partial' => 'ฝูงอสูรโถมเข้าขวางทาง แต่ปาร์ตี้ฝ่าขึ้นไปประจันหน้ากับตัวการใหญ่จนได้',
+                    'fail'    => 'กับดักเวททำงานทั่วห้องโถง เสียเลือดหนักแต่จุดหมายอยู่ตรงหน้าแล้ว!',
                     'item'    => 'น้ำมนต์สุริยัน',
-                    'choices' => ['ปาขวดน้ำมนต์สุริยันใส่เจ้าแห่งรัตติกาล!', 'ล้อมกรอบโจมตีพร้อมกันทุกทิศทาง', 'ป้องกันเวทมนตร์เลือดแล้วสวนกลับจุดตาย', 'รีบทำภารกิจ「' . $room['goal_objective'] . '」ให้จบในตาเดียว'],
+                    'choices' => ['ใช้ไอเท็มศักดิ์สิทธิ์ใส่ศัตรูทันที!', 'ล้อมกรอบโจมตีพร้อมกันทุกทิศทาง', 'ป้องกันเวทมนตร์แล้วสวนกลับจุดตาย', 'รีบทำภารกิจ「' . $room['goal_objective'] . '」ให้จบในตาเดียว'],
                 ],
                 3 => [
-                    'success' => 'แสงอาทิตย์ยามรุ่งอรุณสาดเข้าทำลายคำสาปคฤหาสน์! ปาร์ตี้ทำภารกิจ「' . $room['goal_objective'] . '」สำเร็จสมบูรณ์!',
-                    'partial' => 'ท่ามกลางการปะทะอันดุเดือด ปาร์ตี้ตอกลิ่มปิดฉากวิกฤตได้ในวินาทีสุดท้าย!',
-                    'fail'    => 'เจ้าแห่งรัตติกาลแปลงร่างเป็นอสูรเงาโจมตีสวนกลับ! ปาร์ตี้ต้องยืนหยัดอีกเฮือกเดียว',
+                    'success' => 'แสงสว่างสาดเข้าทำลายคำสาป! ปาร์ตี้ทำภารกิจ「' . $room['goal_objective'] . '」สำเร็จสมบูรณ์!',
+                    'partial' => 'ท่ามกลางการปะทะอันดุเดือด ปาร์ตี้ปิดฉากวิกฤตได้ในวินาทีสุดท้าย!',
+                    'fail'    => 'บอสแปลงร่างเป็นอสูรเงาโจมตีสวนกลับ! ปาร์ตี้ต้องยืนหยัดอีกเฮือกเดียว',
                     'item'    => 'ตราอัศวินรุ่งอรุณ',
-                    'choices' => ['รวมพลังปิดฉากศัตรูตรงหน้าทันที!', 'ใช้ยันต์เงินและอาวุธศักดิ์สิทธิ์โจมตีประสาน', 'คุ้มกันแนวหน้าและฟื้นฟูพลังทีม', 'พุ่งเข้าชิงชัยในจังหวะชี้เป็นชี้ตาย'],
+                    'choices' => ['รวมพลังปิดฉากศัตรูตรงหน้าทันที!', 'ใช้ยันต์และอาวุธศักดิ์สิทธิ์โจมตีประสาน', 'คุ้มกันแนวหน้าและฟื้นฟูพลังทีม', 'พุ่งเข้าชิงชัยในจังหวะชี้เป็นชี้ตาย'],
                 ],
             ],
             'survival' => [
                 0 => [
-                    'success' => 'ปาร์ตี้ตั้งจุดปลอดภัยและกู้สัญญาณ/แผนที่นำทางเริ่มต้นได้สำเร็จ ทุกคนพร้อมลุยลึกเข้าไป!',
+                    'success' => 'ตั้งจุดปลอดภัยและกู้แผนที่/สัญญาณนำทางเริ่มต้นได้สำเร็จ ทุกคนพร้อมลุยลึกเข้าไป!',
                     'partial' => 'สิ่งมีชีวิตปริศนา/ระบบรักษาความปลอดภัยโผล่มาขวาง ปาร์ตี้ถอยตั้งหลักและเอาตัวรอดมาได้',
-                    'fail'    => 'พายุ/ระบบกับดักซัดเข้าใส่ปาร์ตี้ตั้งแต่นาทีแรก ทำให้อุปกรณ์เสียหายเล็กน้อยและบาดเจ็บ',
+                    'fail'    => 'พายุ/กับดักซัดเข้าใส่ตั้งแต่นาทีแรก ทำให้อุปกรณ์เสียหายเล็กน้อยและบาดเจ็บ',
                     'item'    => 'เครื่องส่งสัญญาณฉุกเฉิน',
-                    'choices' => ['เดินหน้าเข้าสู่โซนวิจัย/ซากอารยธรรมชั้นใน', 'ซ่อมแซมอุปกรณ์และสแกนหาภัยคุกคาม', 'หาเสบียงและพลังงานสำรองให้ปาร์ตี้', 'แบ่งทีมล่อความสนใจศัตรูเพื่อเปิดทาง'],
+                    'choices' => ['เดินหน้าเข้าสู่โซนชั้นใน', 'ซ่อมแซมอุปกรณ์และสแกนหาภัยคุกคาม', 'หาเสบียงและพลังงานสำรองให้ปาร์ตี้', 'ล่อความสนใจศัตรูเพื่อเปิดทาง'],
                 ],
                 1 => [
-                    'success' => 'ปาร์ตี้เจาะรหัสผ่าน/ไขปริศนาโบราณได้สำเร็จ! เปิดเส้นทางลัดและเจอคลังเสบียงสำคัญ',
-                    'partial' => 'ฝูงสัตว์กลายพันธุ์/โดรนจู่โจมไล่ต้อน ปาร์ตี้ช่วยกันยิงสกัดจนรอดพ้นอันตรายมาได้',
-                    'fail'    => 'ก๊าซพิษ/รังสีรั่วไหลในเขตชั้นกลาง ทำให้ทุกคนต้องเร่งฝ่าออกไปอย่างทุลักทุเล',
+                    'success' => 'เจาะรหัส/ไขปริศนาโบราณได้สำเร็จ! เปิดเส้นทางลัดและเจอคลังเสบียงสำคัญ',
+                    'partial' => 'ฝูงสัตว์กลายพันธุ์/โดรนจู่โจมไล่ต้อน ปาร์ตี้ช่วยกันสกัดจนรอดพ้นอันตรายมาได้',
+                    'fail'    => 'ก๊าซพิษ/แรงดันรั่วไหล ทำให้ทุกคนต้องเร่งฝ่าออกไปอย่างทุลักทุเล',
                     'item'    => 'ชุดเกราะเสริมพลังงาน',
-                    'choices' => ['บุกตรงไปยังแกนกลาง/ยอดภูเขา', 'วางกับดักย้อนศรจัดการตัวจ่าฝูง', 'แฮ็ก/ปลดล็อกทางหนีฉุกเฉิน', 'รักษาเพื่อนร่วมทีมและรวมกลุ่มเตรียมสู้ใหญ่'],
+                    'choices' => ['บุกตรงไปยังแกนกลางเป้าหมาย', 'วางกับดักย้อนศรจัดการตัวจ่าฝูง', 'ปลดล็อกทางหนีฉุกเฉิน', 'รักษาเพื่อนร่วมทีมและเตรียมสู้ใหญ่'],
                 ],
                 2 => [
                     'success' => 'เข้าใกล้จุดหมายสูงสุดแล้ว! ปาร์ตี้คุมพื้นที่ยุทธศาสตร์ได้เหนือกว่าและพร้อมเผด็จศึก',
-                    'partial' => 'อสูรยักษ์/บอสจักรกลปรากฏตัวขวางทางออก ปาร์ตี้ประสานงานต้านทานการโจมตีสุดกำลัง',
+                    'partial' => 'อสูรยักษ์/บอสปรากฏตัวขวางทาง ปาร์ตี้ประสานงานต้านทานการโจมตีสุดกำลัง',
                     'fail'    => 'แรงสั่นสะเทือนทำลายทางเดิน ปาร์ตี้บาดเจ็บหนักแต่จุดหมายอยู่แค่เอื้อมแล้ว!',
                     'item'    => 'คีย์การ์ดระดับสูงสุด',
-                    'choices' => ['ระดมยิง/โจมตีจุดอ่อนแกนกลางทันที!', 'กดสวิตช์ทำลายระบบป้องกันของศัตรู', 'ช่วยกันฝ่าวงล้อมไปสู่เป้าหมายหลัก', 'ใช้ไอเท็มพิเศษพลิกสถานการณ์'],
+                    'choices' => ['ระดมโจมตีจุดอ่อนแกนกลางทันที!', 'กดสวิตช์ทำลายระบบป้องกันของศัตรู', 'ช่วยกันฝ่าวงล้อมไปสู่เป้าหมายหลัก', 'ใช้ไอเท็มพิเศษพลิกสถานการณ์'],
                 ],
                 3 => [
-                    'success' => 'ภารกิจ「' . $room['goal_objective'] . '」สำเร็จครบ 100%! ปาร์ตี้เอาชีวิตรอดและสร้างตำนานบทใหม่ได้สำเร็จ!',
+                    'success' => 'ภารกิจ「' . $room['goal_objective'] . '」สำเร็จครบ 100%! ปาร์ตี้เอาชีวิตรอดและสร้างตำนานได้สำเร็จ!',
                     'partial' => 'ในวินาทีเฉียดตาย ทุกคนร่วมแรงร่วมใจฝ่าวิกฤตจนบรรลุเป้าหมายได้ในที่สุด!',
                     'fail'    => 'ศัตรูคำรามเฮือกสุดท้าย! ปาร์ตี้ต้องยืนหยัดสู้ต่ออีกเพียงรอบเดียวเพื่อคว้าชัย',
                     'item'    => 'เหรียญกล้าหาญผู้รอดชีวิต',
@@ -382,9 +471,10 @@ class Dnd_model extends CI_Model
             $reward      = '';
         }
 
+        $actor_prefix = ($actor !== '' && $action_text !== '') ? "{$actor} เลือก「{$action_text}」({$roll_text}) — " : '';
         $next_progress = min(100, $prog + $quest_delta);
         return [
-            'narrative'      => $node[$tier] . " (ทอยผ่าน {$pass_count}/{$total_count} คน เทียบ DC {$dc})",
+            'narrative'      => $actor_prefix . $node[$tier],
             'summary'        => "บทที่ " . ($stage + 1) . " ของ {$room['story_theme']} (คืบหน้า {$next_progress}%)",
             'choices'        => $node['choices'],
             'next_dc'        => 10 + $stage,
