@@ -128,12 +128,20 @@ class Dnd_model extends CI_Model
 
         $opening = "การผจญภัยเริ่มต้นขึ้น! ปาร์ตี้ {$this->_party_count_text(count($players))} ก้าวเข้าสู่「{$story_text}」 โดยมีเป้าหมายคือ「{$goal_text}」 เบื้องหน้ามีประตูหินโบราณและเสียงฝีเท้าปริศนาดังก้องมาจากความมืด...";
 
+        $ai_provider = isset($settings['ai_provider']) && in_array($settings['ai_provider'], ['gemini', 'ollama', 'offline'], true)
+            ? $settings['ai_provider']
+            : 'gemini';
+        $ai_model = isset($settings['ai_model']) ? trim((string)$settings['ai_model']) : '';
+
         return [
             'id'             => $room_id,
             'host'           => $host,
             'players'        => $players,
             'story_theme'    => $story_text,
             'goal_objective' => $goal_text,
+            'ai_provider'    => $ai_provider,
+            'ai_model'       => $ai_model,
+            'last_ai_notice' => '',
             'story_summary'  => "ปาร์ตี้เพิ่งเริ่มต้นภารกิจใน {$story_text} เพื่อ {$goal_text}",
             'narrative'      => $opening,
             'choices'        => [

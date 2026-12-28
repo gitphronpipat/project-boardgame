@@ -89,6 +89,8 @@ $route['minesweeper/leave/(:any)']            = 'minesweeper/leave/$1';
 
 // AI D&D Adventure Routes
 $route['dnd']                                 = 'dnd/index';
+$route['dnd/ai_options']                      = 'dnd/ai_options';
+$route['dnd/check_ai_status']                 = 'dnd/check_ai_status';
 $route['dnd/room/(:any)']                     = 'dnd/room/$1';
 $route['dnd/get_state/(:any)']                = 'dnd/get_state/$1';
 $route['dnd/choose_role/(:any)']              = 'dnd/choose_role/$1';

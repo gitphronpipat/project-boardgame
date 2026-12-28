@@ -136,6 +136,7 @@ $classes  = isset($classes) ? $classes : [];
         <div class="progress" style="height: 10px; background: rgba(255,255,255,0.1); border-radius: 10px;">
             <div id="dndProgressBar" class="progress-bar progress-bar-striped progress-bar-animated bg-success" style="width: 0%;"></div>
         </div>
+        <div id="dndAiNoticeAlert" class="alert alert-warning py-2 px-3 mt-2 mb-0 small d-none"></div>
     </div>
 
     <!-- Party Strip (1-15 Players) -->
@@ -233,8 +234,15 @@ function renderDndRoom(room) {
     $('#dndGoalText').text(room.goal_objective || '-');
     $('#dndNarrative').text(room.narrative || '');
 
-    const prov = (room.last_provider || room.active_ai_provider || 'gemini').toUpperCase();
-    $('#dndAiBadge').text('AI: ' + prov);
+    const prov = (room.last_provider && room.last_provider !== 'system' ? room.last_provider : (room.active_ai_provider || 'gemini')).toUpperCase();
+    const mod  = room.ai_model || room.active_ai_model || '';
+    $('#dndAiBadge').text('AI: ' + prov + (mod && prov !== 'OFFLINE' ? ' (' + mod + ')' : ''));
+
+    if (room.last_ai_notice) {
+        $('#dndAiNoticeAlert').removeClass('d-none').html('<i class="fas fa-exclamation-triangle me-1"></i> ' + escapeHtml(room.last_ai_notice));
+    } else {
+        $('#dndAiNoticeAlert').addClass('d-none');
+    }
 
     const prog = Math.min(100, Math.max(0, parseInt(room.quest_progress || 0)));
     $('#dndProgressText').text(prog + '%');

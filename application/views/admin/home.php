@@ -714,10 +714,18 @@
                         <!-- Gemini Config -->
                         <div class="col-12 col-md-6">
                             <div class="p-3 rounded-3 h-100" style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08);">
-                                <h6 class="text-info mb-3"><i class="fas fa-cloud me-1"></i>ตั้งค่า Gemini AI</h6>
+                                <h6 class="text-info mb-3"><i class="fas fa-cloud me-1"></i>ตั้งค่า Gemini AI (บันทึก List ใน Firebase)</h6>
                                 <div class="mb-3">
-                                    <label class="form-label text-white small">Gemini Model</label>
-                                    <input type="text" name="gemini_model" class="form-control form-control-dark" value="<?= htmlspecialchars($ai['gemini_model']) ?>" placeholder="gemini-3.5-flash-lite">
+                                    <label class="form-label text-white small">Gemini Model เริ่มต้น</label>
+                                    <select name="gemini_model" id="adminGeminiSelect" class="form-select form-control-dark">
+                                        <?php foreach ((isset($ai['gemini_models']) ? $ai['gemini_models'] : ['gemini-3.5-flash-lite']) as $gm): ?>
+                                            <option value="<?= htmlspecialchars($gm) ?>" <?= ($ai['gemini_model'] === $gm) ? 'selected' : '' ?>><?= htmlspecialchars($gm) ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label text-white small">คลังโมเดล Gemini ที่ให้หัวห้องเลือกได้ (บรรทัดละ 1 ชื่อ)</label>
+                                    <textarea name="gemini_models_list" id="adminGeminiModelsList" rows="3" class="form-control form-control-dark"><?= htmlspecialchars(implode("\n", isset($ai['gemini_models']) ? $ai['gemini_models'] : ['gemini-3.5-flash-lite'])) ?></textarea>
                                 </div>
                                 <div class="mb-2">
                                     <label class="form-label text-white small">
@@ -743,17 +751,30 @@
                         <!-- Ollama Config -->
                         <div class="col-12 col-md-6">
                             <div class="p-3 rounded-3 h-100" style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08);">
-                                <h6 class="text-success mb-3"><i class="fas fa-desktop me-1"></i>ตั้งค่า Local AI (Ollama)</h6>
+                                <div class="d-flex justify-content-between align-items-center mb-3">
+                                    <h6 class="text-success mb-0"><i class="fas fa-desktop me-1"></i>ตั้งค่า Local AI (Ollama)</h6>
+                                    <button type="button" class="btn btn-outline-success btn-sm rounded-pill" id="btnSyncOllama" onclick="syncOllamaModels()">
+                                        <i class="fas fa-sync-alt me-1"></i>ดึงโมเดลจาก Ollama
+                                    </button>
+                                </div>
                                 <div class="mb-3">
                                     <label class="form-label text-white small">Ollama Base URL</label>
-                                    <input type="text" name="ollama_url" class="form-control form-control-dark" value="<?= htmlspecialchars($ai['ollama_url']) ?>" placeholder="http://localhost:11434">
+                                    <input type="text" name="ollama_url" id="adminOllamaUrl" class="form-control form-control-dark" value="<?= htmlspecialchars($ai['ollama_url']) ?>" placeholder="http://localhost:11434">
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label text-white small">Local AI Model เริ่มต้น</label>
+                                    <select name="ollama_model" id="adminOllamaSelect" class="form-select form-control-dark">
+                                        <?php foreach ((isset($ai['ollama_models']) ? $ai['ollama_models'] : ['qwen3:4b']) as $om): ?>
+                                            <option value="<?= htmlspecialchars($om) ?>" <?= ($ai['ollama_model'] === $om) ? 'selected' : '' ?>><?= htmlspecialchars($om) ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
                                 </div>
                                 <div class="mb-2">
-                                    <label class="form-label text-white small">Ollama Model Name</label>
-                                    <input type="text" name="ollama_model" class="form-control form-control-dark" value="<?= htmlspecialchars($ai['ollama_model']) ?>" placeholder="llama3.2">
+                                    <label class="form-label text-white small">คลังโมเดล Local AI ที่ให้หัวห้องเลือกได้ (บรรทัดละ 1 ชื่อ)</label>
+                                    <textarea name="ollama_models_list" id="adminOllamaModelsList" rows="3" class="form-control form-control-dark"><?= htmlspecialchars(implode("\n", isset($ai['ollama_models']) ? $ai['ollama_models'] : ['qwen3:4b'])) ?></textarea>
                                 </div>
                                 <div class="small text-warning mt-2">
-                                    <i class="fas fa-triangle-exclamation me-1"></i> Localhost ใช้ได้เฉพาะเมื่อเปิดเว็บบนเครื่องตัวเอง ถ้าใช้บน Vercel ต้องต่อผ่าน URL ที่เข้าถึงจากอินเทอร์เน็ตได้
+                                    <i class="fas fa-triangle-exclamation me-1"></i> Localhost ใช้ได้เฉพาะเครื่องตัวเอง ถ้าใช้บน Vercel ต้องต่อผ่าน Tunnel URL (เช่น Cloudflare Tunnel)
                                 </div>
                             </div>
                         </div>
@@ -963,6 +984,33 @@ function testAiConnection() {
     }, 'json').fail(function() {
         btn.prop('disabled', false).html('<i class="fas fa-plug me-1"></i>ทดสอบการเชื่อมต่อ AI');
         box.removeClass('alert-info').addClass('alert-danger').html('เกิดข้อผิดพลาดในการเรียกเซิร์ฟเวอร์');
+    });
+}
+
+function syncOllamaModels() {
+    const btn = $('#btnSyncOllama');
+    const url = $('#adminOllamaUrl').val() || '';
+    btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i>กำลังดึง...');
+
+    $.get('<?= base_url('home/fetch_ollama_models') ?>', { url: url }, function(res) {
+        btn.prop('disabled', false).html('<i class="fas fa-sync-alt me-1"></i>ดึงโมเดลจาก Ollama');
+        if (res && res.ok && Array.isArray(res.models) && res.models.length > 0) {
+            $('#adminOllamaModelsList').val(res.models.join('\n'));
+            let opts = '';
+            res.models.forEach(m => {
+                opts += `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`;
+            });
+            $('#adminOllamaSelect').html(opts);
+            $('#aiTestResult').removeClass('d-none alert-danger alert-warning').addClass('alert-success').html(
+                `<i class="fas fa-check-circle me-1"></i>พบโมเดลใน Ollama <strong>${res.models.length}</strong> ตัวแล้ว — กด "บันทึกการตั้งค่า AI" เพื่อเก็บลงฐานข้อมูล`
+            );
+        } else {
+            $('#aiTestResult').removeClass('d-none alert-success').addClass('alert-warning').html(
+                `<i class="fas fa-exclamation-triangle me-1"></i>Local AI ไม่สามารถเชื่อมต่อได้ (${res && res.error ? escapeHtml(res.error) : 'ไม่พบ Ollama'})`
+            );
+        }
+    }, 'json').fail(function() {
+        btn.prop('disabled', false).html('<i class="fas fa-sync-alt me-1"></i>ดึงโมเดลจาก Ollama');
     });
 }
 </script>

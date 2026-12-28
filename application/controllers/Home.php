@@ -455,12 +455,14 @@ class Home extends CI_Controller
     public function save_ai_settings()
     {
         if ($this->input->method() === 'post') {
-            $provider     = $this->input->post('provider');
-            $gemini_model = trim((string)$this->input->post('gemini_model'));
-            $gemini_key   = trim((string)$this->input->post('gemini_api_key'));
-            $clear_key    = $this->input->post('clear_gemini_key') === '1';
-            $ollama_url   = trim((string)$this->input->post('ollama_url'));
-            $ollama_model = trim((string)$this->input->post('ollama_model'));
+            $provider      = $this->input->post('provider');
+            $gemini_model  = trim((string)$this->input->post('gemini_model'));
+            $gemini_list   = trim((string)$this->input->post('gemini_models_list'));
+            $gemini_key    = trim((string)$this->input->post('gemini_api_key'));
+            $clear_key     = $this->input->post('clear_gemini_key') === '1';
+            $ollama_url    = trim((string)$this->input->post('ollama_url'));
+            $ollama_model  = trim((string)$this->input->post('ollama_model'));
+            $ollama_list   = trim((string)$this->input->post('ollama_models_list'));
 
             if (!in_array($provider, ['gemini', 'ollama', 'offline'], true)) {
                 $provider = 'gemini';
@@ -475,12 +477,30 @@ class Home extends CI_Controller
                 $saved_key = $gemini_key;
             }
 
+            $gemini_models = array_values(array_unique(array_filter(array_map('trim', preg_split('/[\r\n,]+/', $gemini_list)))));
+            if (empty($gemini_models)) {
+                $gemini_models = $this->ai_lib->default_gemini_models;
+            }
+            if ($gemini_model !== '' && !in_array($gemini_model, $gemini_models, true)) {
+                array_unshift($gemini_models, $gemini_model);
+            }
+
+            $ollama_models = array_values(array_unique(array_filter(array_map('trim', preg_split('/[\r\n,]+/', $ollama_list)))));
+            if (empty($ollama_models)) {
+                $ollama_models = $this->ai_lib->default_ollama_models;
+            }
+            if ($ollama_model !== '' && !in_array($ollama_model, $ollama_models, true)) {
+                array_unshift($ollama_models, $ollama_model);
+            }
+
             $payload = [
                 'provider'       => $provider,
-                'gemini_model'   => $gemini_model !== '' ? $gemini_model : 'gemini-3.5-flash-lite',
+                'gemini_model'   => $gemini_model !== '' ? $gemini_model : $gemini_models[0],
+                'gemini_models'  => $gemini_models,
                 'gemini_api_key' => $saved_key,
                 'ollama_url'     => $ollama_url !== '' ? rtrim($ollama_url, '/') : 'http://localhost:11434',
-                'ollama_model'   => $ollama_model !== '' ? $ollama_model : 'llama3.2',
+                'ollama_model'   => $ollama_model !== '' ? $ollama_model : $ollama_models[0],
+                'ollama_models'  => $ollama_models,
                 'updated_at'     => time(),
                 'updated_by'     => $this->session->userdata('username'),
             ];
@@ -490,6 +510,18 @@ class Home extends CI_Controller
             $this->session->set_flashdata('message', 'บันทึกการตั้งค่า AI (' . strtoupper($provider) . ') สำเร็จ');
         }
         redirect('home');
+    }
+
+    /**
+     * ดึงรายชื่อโมเดลจริงจาก Ollama Endpoint (AJAX)
+     */
+    public function fetch_ollama_models()
+    {
+        $url = trim((string)$this->input->get('url'));
+        $res = $this->ai_lib->fetch_ollama_models($url ?: null);
+        return $this->output
+            ->set_content_type('application/json')
+            ->set_output(json_encode($res));
     }
 
     /**

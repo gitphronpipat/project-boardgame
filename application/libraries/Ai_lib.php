@@ -3,7 +3,7 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 
 /**
  * Ai_lib — Shared AI Engine for Board Games
- * รองรับการสลับ Provider จาก Admin Console (Firebase settings/ai) หรือ Environment Variables:
+ * รองรับการสลับ Provider และ Model จากทั้ง Admin (Firebase settings/ai) และหัวห้องเกม (Host Override):
  * - 'gemini'  : Google Gemini REST API (แนะนำสำหรับ Vercel / ออนไลน์ 24 ชม.)
  * - 'ollama'  : Local Ollama API (สำหรับรันฟรีบนเครื่อง Localhost / Tunnel)
  * - 'offline' : ใช้ระบบจำลองเหตุการณ์ใน PHP (ไม่ใช้ Token / ไม่ต้องต่อเน็ต)
@@ -12,10 +12,43 @@ class Ai_lib
 {
     private $CI;
 
+    public $default_gemini_models = [
+        'gemini-3.5-flash-lite',
+        'gemini-3.5-flash',
+        'gemini-2.5-flash-lite',
+    ];
+
+    public $default_ollama_models = [
+        'qwen3:4b',
+        'qwen2.5:7b',
+        'qwen3:8b',
+        'scb10x/llama3.1-typhoon2-8b-instruct',
+        'gemma3:4b',
+        'qwen2.5:3b',
+    ];
+
     public function __construct()
     {
         $this->CI =& get_instance();
         $this->CI->load->library('firebase_lib');
+    }
+
+    private function _normalize_model_list($raw, $fallback)
+    {
+        $list = [];
+        if (is_array($raw)) {
+            $list = $raw;
+        } elseif (is_string($raw) && trim($raw) !== '') {
+            $list = preg_split('/[\r\n,]+/', $raw);
+        }
+        $clean = [];
+        foreach ($list as $item) {
+            $m = trim((string)$item);
+            if ($m !== '' && !in_array($m, $clean, true)) {
+                $clean[] = $m;
+            }
+        }
+        return !empty($clean) ? $clean : $fallback;
     }
 
     /**
@@ -37,19 +70,40 @@ class Ai_lib
             ? $saved['provider']
             : (in_array($env_provider, ['gemini', 'ollama', 'offline'], true) ? $env_provider : 'gemini');
 
-        $gemini_model = !empty($saved['gemini_model']) ? trim((string)$saved['gemini_model']) : 'gemini-3.5-flash-lite';
+        $gemini_models = $this->_normalize_model_list(
+            isset($saved['gemini_models']) ? $saved['gemini_models'] : [],
+            $this->default_gemini_models
+        );
+        $ollama_models = $this->_normalize_model_list(
+            isset($saved['ollama_models']) ? $saved['ollama_models'] : [],
+            $this->default_ollama_models
+        );
+
+        $gemini_model = !empty($saved['gemini_model']) ? trim((string)$saved['gemini_model']) : $gemini_models[0];
+        if (!in_array($gemini_model, $gemini_models, true)) {
+            array_unshift($gemini_models, $gemini_model);
+        }
+
         $ollama_url   = !empty($saved['ollama_url']) ? rtrim((string)$saved['ollama_url'], '/') : ($env_ollama ? rtrim($env_ollama, '/') : 'http://localhost:11434');
-        $ollama_model = !empty($saved['ollama_model']) ? trim((string)$saved['ollama_model']) : ($env_omod ?: 'llama3.2');
-        $saved_key    = !empty($saved['gemini_api_key']) ? trim((string)$saved['gemini_api_key']) : '';
+        $ollama_model = !empty($saved['ollama_model']) ? trim((string)$saved['ollama_model']) : ($env_omod ?: $ollama_models[0]);
+        if (!in_array($ollama_model, $ollama_models, true)) {
+            array_unshift($ollama_models, $ollama_model);
+        }
+
+        $saved_key = !empty($saved['gemini_api_key']) ? trim((string)$saved['gemini_api_key']) : '';
+        $quota_ts  = isset($saved['gemini_quota_exhausted_at']) ? (int)$saved['gemini_quota_exhausted_at'] : 0;
 
         return [
-            'provider'      => $provider,
-            'gemini_model'  => $gemini_model,
-            'ollama_url'    => $ollama_url,
-            'ollama_model'  => $ollama_model,
-            'has_env_key'   => !empty($env_key),
-            'has_saved_key' => !empty($saved_key),
-            'updated_at'    => isset($saved['updated_at']) ? (int)$saved['updated_at'] : 0,
+            'provider'                  => $provider,
+            'gemini_model'              => $gemini_model,
+            'gemini_models'             => $gemini_models,
+            'ollama_url'                => $ollama_url,
+            'ollama_model'              => $ollama_model,
+            'ollama_models'             => $ollama_models,
+            'has_env_key'               => !empty($env_key),
+            'has_saved_key'             => !empty($saved_key),
+            'gemini_quota_exhausted_at' => $quota_ts,
+            'updated_at'                => isset($saved['updated_at']) ? (int)$saved['updated_at'] : 0,
         ];
     }
 
@@ -71,13 +125,115 @@ class Ai_lib
     }
 
     /**
-     * เรียก AI ให้ตอบกลับเป็น JSON Object ที่ Parse แล้ว
-     * @return array ['ok' => bool, 'data' => array|null, 'provider' => string, 'error' => string|null, 'latency_ms' => int]
+     * ดึงรายชื่อโมเดลที่ติดตั้งอยู่จริงจาก Ollama (/api/tags)
      */
-    public function generate_json($system_prompt, $user_prompt, $max_tokens = 650)
+    public function fetch_ollama_models($base_url = null)
     {
         $cfg = $this->get_settings();
-        $provider = $cfg['provider'];
+        $url = rtrim($base_url ? (string)$base_url : $cfg['ollama_url'], '/') . '/api/tags';
+
+        $ch = curl_init($url);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 3);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 5);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
+
+        $raw  = curl_exec($ch);
+        $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err  = curl_errno($ch) ? curl_error($ch) : null;
+        curl_close($ch);
+
+        if ($err || $code >= 400 || $raw === false) {
+            return [
+                'ok'     => false,
+                'models' => [],
+                'error'  => $err ?: ('HTTP ' . $code),
+            ];
+        }
+
+        $json = json_decode((string)$raw, true);
+        $names = [];
+        if (isset($json['models']) && is_array($json['models'])) {
+            foreach ($json['models'] as $m) {
+                if (!empty($m['name'])) {
+                    $names[] = (string)$m['name'];
+                }
+            }
+        }
+
+        return [
+            'ok'     => true,
+            'models' => $names,
+            'error'  => null,
+        ];
+    }
+
+    /**
+     * ตรวจสอบความพร้อมของ Provider ก่อนให้หัวห้องกดเลือกใช้งาน
+     */
+    public function check_provider_status($provider)
+    {
+        $cfg = $this->get_settings();
+
+        if ($provider === 'ollama') {
+            $res = $this->fetch_ollama_models($cfg['ollama_url']);
+            if (!$res['ok']) {
+                return [
+                    'ok'      => false,
+                    'code'    => 'ollama_unreachable',
+                    'message' => 'Local AI ไม่สามารถเชื่อมต่อได้ (' . $cfg['ollama_url'] . ')',
+                ];
+            }
+            return [
+                'ok'          => true,
+                'code'        => 'ok',
+                'message'     => 'เชื่อมต่อ Local AI สำเร็จ (' . count($res['models']) . ' โมเดล)',
+                'live_models' => $res['models'],
+            ];
+        }
+
+        if ($provider === 'gemini') {
+            $keys = $this->_get_gemini_keys();
+            if (empty($keys)) {
+                return [
+                    'ok'      => false,
+                    'code'    => 'gemini_no_key',
+                    'message' => 'ยังไม่ได้ตั้งค่า Gemini API Key (กรุณาเพิ่มใน Admin Console)',
+                ];
+            }
+            if ($cfg['gemini_quota_exhausted_at'] > 0 && (time() - $cfg['gemini_quota_exhausted_at']) <= 300) {
+                return [
+                    'ok'      => false,
+                    'code'    => 'gemini_quota_exceeded',
+                    'message' => 'Gemini หมดโควตา (Token/RPM เต็ม) — อาจสลับใช้ Offline Story Engine ชั่วคราว',
+                ];
+            }
+            return [
+                'ok'      => true,
+                'code'    => 'ok',
+                'message' => 'Gemini AI พร้อมใช้งาน',
+            ];
+        }
+
+        return [
+            'ok'      => true,
+            'code'    => 'ok',
+            'message' => 'โหมด Offline Story Engine พร้อมใช้งาน (ไม่ใช้ Token)',
+        ];
+    }
+
+    /**
+     * เรียก AI ให้ตอบกลับเป็น JSON Object ที่ Parse แล้ว
+     * @param array $override ['provider' => 'gemini'|'ollama'|'offline', 'model' => '...']
+     */
+    public function generate_json($system_prompt, $user_prompt, $max_tokens = 650, $override = [])
+    {
+        $cfg = $this->get_settings();
+        $provider = !empty($override['provider']) && in_array($override['provider'], ['gemini', 'ollama', 'offline'], true)
+            ? $override['provider']
+            : $cfg['provider'];
+
         $start = microtime(true);
 
         if ($provider === 'offline') {
@@ -85,47 +241,65 @@ class Ai_lib
                 'ok'         => false,
                 'data'       => null,
                 'provider'   => 'offline',
+                'model'      => 'offline',
+                'error_code' => 'offline_mode',
                 'error'      => 'โหมด Offline Fallback',
                 'latency_ms' => 0,
             ];
         }
 
         if ($provider === 'ollama') {
-            $res = $this->_call_ollama($cfg['ollama_url'], $cfg['ollama_model'], $system_prompt, $user_prompt);
+            $model = !empty($override['model']) ? trim((string)$override['model']) : $cfg['ollama_model'];
+            $res = $this->_call_ollama($cfg['ollama_url'], $model, $system_prompt, $user_prompt);
+            $res['model'] = $model;
             $res['latency_ms'] = (int)round((microtime(true) - $start) * 1000);
             return $res;
         }
 
         // Default: Gemini REST API with Multi-Key failover
-        $keys = $this->_get_gemini_keys();
+        $model = !empty($override['model']) ? trim((string)$override['model']) : $cfg['gemini_model'];
+        $keys  = $this->_get_gemini_keys();
         if (empty($keys)) {
             return [
                 'ok'         => false,
                 'data'       => null,
                 'provider'   => 'gemini',
+                'model'      => $model,
+                'error_code' => 'gemini_no_key',
                 'error'      => 'ยังไม่ได้ตั้งค่า GEMINI_API_KEY (กรุณาใส่ใน Admin หรือ Vercel Env)',
                 'latency_ms' => (int)round((microtime(true) - $start) * 1000),
             ];
         }
 
-        $last_err = 'Unknown Gemini error';
+        $last_err  = 'Unknown Gemini error';
+        $last_code = 'gemini_error';
         foreach ($keys as $api_key) {
-            $res = $this->_call_gemini($api_key, $cfg['gemini_model'], $system_prompt, $user_prompt, $max_tokens);
+            $res = $this->_call_gemini($api_key, $model, $system_prompt, $user_prompt, $max_tokens);
             if ($res['ok']) {
+                if ($cfg['gemini_quota_exhausted_at'] > 0) {
+                    $this->CI->firebase_lib->update('settings', 'ai', ['gemini_quota_exhausted_at' => 0]);
+                }
+                $res['model'] = $model;
                 $res['latency_ms'] = (int)round((microtime(true) - $start) * 1000);
                 return $res;
             }
-            $last_err = $res['error'];
-            // ลอง Key ถัดไปเฉพาะกรณีโควต้า/rate limit (429/403)
-            if (strpos($last_err, 'HTTP 429') === false && strpos($last_err, 'HTTP 403') === false) {
+            $last_err  = $res['error'];
+            $last_code = isset($res['error_code']) ? $res['error_code'] : 'gemini_error';
+            if ($last_code !== 'gemini_quota_exceeded' && strpos($last_err, 'HTTP 403') === false) {
                 break;
             }
+        }
+
+        if ($last_code === 'gemini_quota_exceeded') {
+            $this->CI->firebase_lib->update('settings', 'ai', ['gemini_quota_exhausted_at' => time()]);
         }
 
         return [
             'ok'         => false,
             'data'       => null,
             'provider'   => 'gemini',
+            'model'      => $model,
+            'error_code' => $last_code,
             'error'      => $last_err,
             'latency_ms' => (int)round((microtime(true) - $start) * 1000),
         ];
@@ -162,7 +336,10 @@ class Ai_lib
 
         $resp = $this->_http_post_json($url, $payload, 15);
         if (!$resp['ok']) {
-            return ['ok' => false, 'data' => null, 'provider' => 'gemini', 'error' => $resp['error']];
+            $code = (strpos($resp['error'], 'HTTP 429') !== false || stripos($resp['error'], 'quota') !== false)
+                ? 'gemini_quota_exceeded'
+                : 'gemini_error';
+            return ['ok' => false, 'data' => null, 'provider' => 'gemini', 'error_code' => $code, 'error' => $resp['error']];
         }
 
         $body = $resp['json'];
@@ -172,10 +349,10 @@ class Ai_lib
 
         $decoded = $this->_extract_json($text);
         if (!is_array($decoded)) {
-            return ['ok' => false, 'data' => null, 'provider' => 'gemini', 'error' => 'Gemini ตอบกลับไม่ใช่ JSON ที่ถูกต้อง'];
+            return ['ok' => false, 'data' => null, 'provider' => 'gemini', 'error_code' => 'gemini_bad_json', 'error' => 'Gemini ตอบกลับไม่ใช่ JSON ที่ถูกต้อง'];
         }
 
-        return ['ok' => true, 'data' => $decoded, 'provider' => 'gemini', 'error' => null];
+        return ['ok' => true, 'data' => $decoded, 'provider' => 'gemini', 'error_code' => null, 'error' => null];
     }
 
     private function _call_ollama($base_url, $model, $system_prompt, $user_prompt)
@@ -193,17 +370,17 @@ class Ai_lib
 
         $resp = $this->_http_post_json($url, $payload, 20);
         if (!$resp['ok']) {
-            return ['ok' => false, 'data' => null, 'provider' => 'ollama', 'error' => $resp['error']];
+            return ['ok' => false, 'data' => null, 'provider' => 'ollama', 'error_code' => 'ollama_unreachable', 'error' => $resp['error']];
         }
 
         $body = $resp['json'];
         $text = isset($body['message']['content']) ? $body['message']['content'] : '';
         $decoded = $this->_extract_json($text);
         if (!is_array($decoded)) {
-            return ['ok' => false, 'data' => null, 'provider' => 'ollama', 'error' => 'Ollama ตอบกลับไม่ใช่ JSON ที่ถูกต้อง'];
+            return ['ok' => false, 'data' => null, 'provider' => 'ollama', 'error_code' => 'ollama_bad_json', 'error' => 'Ollama ตอบกลับไม่ใช่ JSON ที่ถูกต้อง'];
         }
 
-        return ['ok' => true, 'data' => $decoded, 'provider' => 'ollama', 'error' => null];
+        return ['ok' => true, 'data' => $decoded, 'provider' => 'ollama', 'error_code' => null, 'error' => null];
     }
 
     private function _http_post_json($url, $payload, $timeout = 15)
@@ -214,11 +391,11 @@ class Ai_lib
         curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload, JSON_UNESCAPED_UNICODE));
         curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
         curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
-        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 4);
         curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
         curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
 
-        $raw = curl_exec($ch);
+        $raw  = curl_exec($ch);
         $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $err  = curl_errno($ch) ? curl_error($ch) : null;
         curl_close($ch);
@@ -243,7 +420,6 @@ class Ai_lib
         $decoded = json_decode($text, true);
         if (is_array($decoded)) return $decoded;
 
-        // ตัด markdown code fence ออกกรณีโมเดลใส่ ```json ... ```
         if (preg_match('/\{.*\}/s', $text, $m)) {
             $decoded = json_decode($m[0], true);
             if (is_array($decoded)) return $decoded;
