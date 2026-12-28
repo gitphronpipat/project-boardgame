@@ -48,6 +48,11 @@ class Auth extends CI_Controller
                     'role'      => $user->role,
                     'logged_in' => true,
                 ]);
+                $this->auth_cookie->issue([
+                    'id'       => $user->id,
+                    'username' => $user->username,
+                    'role'     => $user->role,
+                ]);
 
                 $this->session->set_flashdata('result', 'true');
                 $this->session->set_flashdata('message', 'ยินดีต้อนรับ ' . $user->username);
@@ -82,13 +87,10 @@ class Auth extends CI_Controller
 
                 $debug = [
                     'username'          => $username,
-                    'firebase_url'      => isset($this->firebase_lib->database_url) ? $this->firebase_lib->database_url : '',
                     'http_code'         => $this->firebase_lib->last_http_code,
                     'curl_error'        => $this->firebase_lib->last_error,
                     'user_exists'       => $user_found,
                     'password_match'    => $password_match,
-                    'total_users_in_db' => is_array($all_users) ? count($all_users) : 0,
-                    'existing_users'    => is_array($all_users) ? array_values(array_filter(array_map(function($u) { return isset($u['username']) ? $u['username'] : ''; }, $all_users))) : [],
                     'reason'            => '',
                 ];
 
@@ -103,6 +105,9 @@ class Auth extends CI_Controller
                 } else {
                     $debug['reason'] = 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง';
                 }
+
+                $this->load->library('system_log');
+                $this->system_log->record('WARN', 'Auth::login', $debug['reason'], ['username' => $username]);
 
                 $this->session->set_flashdata('login_debug', $debug);
                 $this->session->set_flashdata('result', 'false');
@@ -120,6 +125,10 @@ class Auth extends CI_Controller
      */
     public function test_firebase()
     {
+        if (!$this->session->userdata('logged_in') || $this->session->userdata('role') !== 'admin') {
+            redirect('auth/login');
+            return;
+        }
         $this->load->library('firebase_lib');
         $diag = $this->firebase_lib->test_connection();
         
@@ -149,6 +158,7 @@ class Auth extends CI_Controller
             ]);
         }
 
+        $this->auth_cookie->clear();
         $this->session->sess_destroy();
         session_start();
 
@@ -163,6 +173,11 @@ class Auth extends CI_Controller
     // ============================================================
     public function register()
     {
+        if (!$this->session->userdata('logged_in') || $this->session->userdata('role') !== 'admin') {
+            redirect('auth/login');
+            return;
+        }
+
         if ($this->input->method() === 'post') {
             $username = trim((string)$this->input->post('username'));
             $realpass = $this->input->post('password');
@@ -239,6 +254,11 @@ class Auth extends CI_Controller
     // ============================================================
     public function editadmin($id = null)
     {
+        if (!$this->session->userdata('logged_in') || $this->session->userdata('role') !== 'admin') {
+            redirect(base_url('auth/login'));
+            return;
+        }
+
         if ($this->input->method() === 'post') {
             $id       = $this->input->post('id');
             $username = $this->input->post('username');

@@ -525,6 +525,9 @@ class Ai_lib
             $this->CI->firebase_lib->update('settings', 'ai', ['gemini_quota_exhausted_at' => time()]);
         }
 
+        $this->CI->load->library('system_log');
+        $this->CI->system_log->record('ERROR', 'Ai_lib::gemini', $last_err, ['model' => $model, 'code' => $last_code]);
+
         return [
             'ok'         => false,
             'data'       => null,

@@ -113,8 +113,18 @@ class Home extends CI_Controller
         // 6. ดึงข้อมูลห้องแชท
         $chats_raw = $this->firebase_lib->get_all('chats');
 
-        // 7. ดึงรายการเกมทั้งหมด
+        // 7. ดึงรายการเกมทั้งหมด & System Logs
         $games = $this->game->get_all();
+        $system_logs = $this->firebase_lib->get_all('system_logs');
+        if (is_array($system_logs)) {
+            usort($system_logs, function ($a, $b) {
+                $ta = isset($a['time']) ? (int)$a['time'] : 0;
+                $tb = isset($b['time']) ? (int)$b['time'] : 0;
+                return $tb - $ta;
+            });
+        } else {
+            $system_logs = [];
+        }
 
         // สรุปสถิติต่างๆ
         $now = time();
@@ -159,6 +169,7 @@ class Home extends CI_Controller
             'chats'              => $chats_raw,
             'games'              => $games,
             'ai_settings'        => $this->ai_lib->get_settings(),
+            'system_logs'        => $system_logs,
             'stats'              => [
                 'total_users'     => count($all_users),
                 'admin_count'     => $admin_count,
@@ -580,5 +591,16 @@ class Home extends CI_Controller
         return $this->output
             ->set_content_type('application/json')
             ->set_output(json_encode($res));
+    }
+
+    /**
+     * ล้าง System Logs ทั้งหมดใน Firebase
+     */
+    public function clear_system_logs()
+    {
+        $this->firebase_lib->delete('system_logs', '');
+        $this->session->set_flashdata('result', 'true');
+        $this->session->set_flashdata('message', 'ล้าง System Logs เรียบร้อยแล้ว');
+        redirect('home');
     }
 }

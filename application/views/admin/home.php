@@ -843,6 +843,42 @@
                         </div>
                     </div>
                 </form>
+
+                <!-- System Error & Security Logs -->
+                <div class="mt-4 pt-3 border-top border-white border-opacity-10">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6 class="text-white mb-0"><i class="fas fa-clipboard-list text-warning me-2"></i>System Logs (40 รายการล่าสุด)</h6>
+                        <a href="<?= base_url('home/clear_system_logs') ?>" class="btn btn-outline-danger btn-sm rounded-pill" onclick="return confirm('ต้องการล้าง System Logs ทั้งหมดหรือไม่?')">
+                            <i class="fas fa-trash me-1"></i>ล้าง Log
+                        </a>
+                    </div>
+                    <div class="table-responsive" style="max-height: 260px; overflow-y: auto;">
+                        <table class="table table-dark-custom table-sm small mb-0">
+                            <thead>
+                                <tr>
+                                    <th>เวลา</th>
+                                    <th>ระดับ</th>
+                                    <th>จุดเกิดเหตุ</th>
+                                    <th>ผู้ใช้</th>
+                                    <th>ข้อความ</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php if (!empty($system_logs)): foreach ($system_logs as $lg): ?>
+                                <tr>
+                                    <td class="text-nowrap"><?= isset($lg['time']) ? date('d/m H:i:s', (int)$lg['time']) : '-' ?></td>
+                                    <td><span class="badge <?= (isset($lg['level']) && $lg['level'] === 'ERROR') ? 'bg-danger' : 'bg-warning text-dark' ?>"><?= htmlspecialchars(isset($lg['level']) ? $lg['level'] : 'INFO') ?></span></td>
+                                    <td><code><?= htmlspecialchars(isset($lg['source']) ? $lg['source'] : '-') ?></code></td>
+                                    <td><?= htmlspecialchars(isset($lg['user']) ? $lg['user'] : '-') ?></td>
+                                    <td><?= htmlspecialchars(isset($lg['message']) ? $lg['message'] : '-') ?></td>
+                                </tr>
+                                <?php endforeach; else: ?>
+                                <tr><td colspan="5" class="text-center py-3 text-muted">ยังไม่มี Error Log ในระบบ</td></tr>
+                                <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
 
         </div>

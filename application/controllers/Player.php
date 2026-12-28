@@ -870,8 +870,13 @@ class Player extends CI_Controller
 
         // หากเปลี่ยนชื่อผู้ใช้ ให้ย้ายข้อมูลที่เกี่ยวข้อง
         if ($new_username !== $current_user) {
-            // 1. อัปเดต Session
+            // 1. อัปเดต Session และ Cookie ยืนยันตัวตน
             $this->session->set_userdata('username', $new_username);
+            $this->auth_cookie->issue([
+                'id'       => $user_id,
+                'username' => $new_username,
+                'role'     => $this->session->userdata('role') ?: 'player',
+            ]);
 
             // 2. เคลียร์ Presence เก่า และสร้างใหม่
             $this->firebase_lib->delete('presence', $current_user);
