@@ -264,7 +264,7 @@ class Ai_lib
     }
 
     /**
-     * ดึงรายชื่อโมเดลฟรี/ที่เปิดใช้งานใน OpenCode Server (/config/providers)
+     * ดึงรายชื่อโมเดลฟรี/ที่เปิดใช้งานใน OpenCode Server (/api/model สำหรับ v2.x และ /config/providers สำหรับ v1.x)
      */
     public function fetch_opencode_models($base_url = null, $password = null)
     {
@@ -283,28 +283,41 @@ class Ai_lib
             ];
         }
 
-        $ch = curl_init($base . '/config/providers');
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 3);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 5);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
-        if ($password !== '') {
-            curl_setopt($ch, CURLOPT_USERPWD, 'opencode:' . $password);
+        $auth_pwd = ($password !== '') ? ('opencode:' . $password) : null;
+
+        // 1. ลอง OpenCode v2.x endpoint (/api/model)
+        $v2 = $this->_http_get_json($base . '/api/model', 6, $auth_pwd);
+        if ($v2['ok'] && isset($v2['json']['data']) && is_array($v2['json']['data'])) {
+            $opencode_models = [];
+            $other_models    = [];
+            foreach ($v2['json']['data'] as $m) {
+                if (!is_array($m)) continue;
+                $pid = isset($m['providerID']) ? (string)$m['providerID'] : '';
+                $mid = isset($m['modelID']) ? (string)$m['modelID'] : (isset($m['id']) ? (string)$m['id'] : '');
+                if ($pid === '' || $mid === '') continue;
+                $full = $pid . '/' . $mid;
+                if ($pid === 'opencode') {
+                    $opencode_models[] = $full;
+                } else {
+                    $other_models[] = $full;
+                }
+            }
+            $models = array_values(array_unique(array_merge($opencode_models, $other_models)));
+            if (!empty($models)) {
+                return ['ok' => true, 'models' => $models, 'error' => null];
+            }
         }
 
-        $raw  = curl_exec($ch);
-        $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $err  = curl_errno($ch) ? curl_error($ch) : null;
-        curl_close($ch);
-
-        if ($err || $code >= 400 || $raw === false) {
-            return ['ok' => false, 'models' => [], 'error' => $err ?: ('HTTP ' . $code)];
+        // 2. Fallback: OpenCode v1.x endpoint (/config/providers)
+        $v1 = $this->_http_get_json($base . '/config/providers', 5, $auth_pwd);
+        if (!$v1['ok'] || !is_array($v1['json'])) {
+            $err = !$v2['ok'] ? $v2['error'] : ($v1['error'] ?: 'ไม่พบรายชื่อโมเดลจาก OpenCode Server');
+            return ['ok' => false, 'models' => [], 'error' => $err];
         }
 
-        $json = json_decode((string)$raw, true);
+        $json = $v1['json'];
         $models = [];
-        $providers = isset($json['providers']) && is_array($json['providers']) ? $json['providers'] : (is_array($json) ? $json : []);
+        $providers = isset($json['providers']) && is_array($json['providers']) ? $json['providers'] : $json;
         foreach ($providers as $p_key => $p_val) {
             if (!is_array($p_val)) continue;
             $pid = isset($p_val['id']) ? (string)$p_val['id'] : (is_string($p_key) ? $p_key : '');
@@ -689,18 +702,97 @@ class Ai_lib
         $base_url = rtrim($base_url, '/');
         $auth_pwd = ($password !== '') ? ('opencode:' . $password) : null;
 
-        // แยก providerID/modelID เช่น "opencode/big-pickle"
+        // แยก providerID/modelID เช่น "opencode/deepseek-v4.1-flash-free"
         $parts = explode('/', (string)$model, 2);
         $provider_id = (count($parts) === 2) ? $parts[0] : 'opencode';
         $model_id    = (count($parts) === 2) ? $parts[1] : $model;
+        $prompt      = $system_prompt . "\n\n" . $user_prompt;
 
-        $sess = $this->_http_post_json($base_url . '/session', ['title' => 'dnd-round'], 10, $auth_pwd);
-        if (!$sess['ok'] || empty($sess['json']['id'])) {
+        // 1. ลอง OpenCode v2.x (/api/session -> /api/session/{id}/prompt -> poll /api/session/{id}/message)
+        $sess = $this->_http_post_json($base_url . '/api/session', ['title' => 'dnd-round'], 10, $auth_pwd);
+        $sid  = isset($sess['json']['data']['id']) ? $sess['json']['data']['id'] : (isset($sess['json']['id']) ? $sess['json']['id'] : '');
+
+        if ($sess['ok'] && $sid !== '') {
+            $prompt_payload = [
+                'text'  => $prompt,
+                'model' => [
+                    'providerID' => $provider_id,
+                    'modelID'    => $model_id,
+                ],
+            ];
+            $p_resp = $this->_http_post_json($base_url . '/api/session/' . urlencode($sid) . '/prompt', $prompt_payload, 15, $auth_pwd);
+            if (!$p_resp['ok']) {
+                $err = (string)$p_resp['error'];
+                $is_quota = (strpos($err, 'HTTP 429') !== false || stripos($err, 'quota') !== false || stripos($err, 'rate limit') !== false || stripos($err, 'insufficient') !== false);
+                return ['ok' => false, 'data' => null, 'provider' => 'opencode', 'error_code' => $is_quota ? 'quota_exceeded' : 'opencode_unreachable', 'error' => $err];
+            }
+
+            // Poll /api/session/{id}/message จนกว่า assistant จะตอบเสร็จ (สูงสุด ~18 วินาที)
+            $text = '';
+            $idle_seen = false;
+            $last_err = '';
+            for ($i = 0; $i < 45; $i++) {
+                usleep(400000);
+                $m_resp = $this->_http_get_json($base_url . '/api/session/' . urlencode($sid) . '/message', 6, $auth_pwd);
+                if (!$m_resp['ok'] || !isset($m_resp['json']['data']) || !is_array($m_resp['json']['data'])) {
+                    continue;
+                }
+                foreach ($m_resp['json']['data'] as $item) {
+                    if (!is_array($item)) continue;
+                    $type = isset($item['type']) ? $item['type'] : '';
+                    if ($type === 'idle') {
+                        $idle_seen = true;
+                        if (isset($item['outcome']) && $item['outcome'] === 'failed' && !empty($item['error'])) {
+                            $last_err = is_string($item['error']) ? $item['error'] : json_encode($item['error']);
+                        }
+                    } elseif ($type === 'assistant') {
+                        if (!empty($item['error'])) {
+                            $last_err = is_string($item['error']) ? $item['error'] : json_encode($item['error']);
+                        }
+                        if (isset($item['content']) && is_array($item['content'])) {
+                            $buf = '';
+                            foreach ($item['content'] as $c) {
+                                if (is_array($c) && isset($c['type']) && $c['type'] === 'text' && isset($c['text'])) {
+                                    $buf .= $c['text'] . "\n";
+                                }
+                            }
+                            if (trim($buf) !== '') {
+                                $text = $buf;
+                            }
+                        }
+                        if ($text !== '' && (!empty($item['time']['completed']) || !empty($item['finish']) || $idle_seen)) {
+                            break 2;
+                        }
+                    }
+                }
+                if ($idle_seen && ($text !== '' || $last_err !== '')) {
+                    break;
+                }
+            }
+
+            if ($last_err !== '' && $text === '') {
+                $is_quota = (stripos($last_err, '429') !== false || stripos($last_err, 'quota') !== false || stripos($last_err, 'rate limit') !== false || stripos($last_err, 'insufficient') !== false);
+                return ['ok' => false, 'data' => null, 'provider' => 'opencode', 'error_code' => $is_quota ? 'quota_exceeded' : 'opencode_error', 'error' => $last_err];
+            }
+
+            $decoded = $this->_extract_json($text);
+            if (!is_array($decoded)) {
+                return ['ok' => false, 'data' => null, 'provider' => 'opencode', 'error_code' => 'opencode_bad_json', 'error' => 'OpenCode ตอบกลับไม่ใช่ JSON ที่ถูกต้อง (หรือหมดเวลาตอบกลับ)'];
+            }
+            return ['ok' => true, 'data' => $decoded, 'provider' => 'opencode', 'error_code' => null, 'error' => null];
+        }
+
+        // 2. Fallback: OpenCode v1.x (/session) เฉพาะกรณี /api/session คืน 404
+        if (strpos((string)$sess['error'], 'HTTP 404') === false) {
             return ['ok' => false, 'data' => null, 'provider' => 'opencode', 'error_code' => 'opencode_unreachable', 'error' => $sess['error'] ?: 'ไม่สามารถสร้าง OpenCode session ได้'];
         }
 
-        $session_id = $sess['json']['id'];
-        $prompt = $system_prompt . "\n\n" . $user_prompt;
+        $sess_v1 = $this->_http_post_json($base_url . '/session', ['title' => 'dnd-round'], 10, $auth_pwd);
+        if (!$sess_v1['ok'] || empty($sess_v1['json']['id'])) {
+            return ['ok' => false, 'data' => null, 'provider' => 'opencode', 'error_code' => 'opencode_unreachable', 'error' => $sess_v1['error'] ?: 'ไม่สามารถสร้าง OpenCode session ได้'];
+        }
+
+        $session_id = $sess_v1['json']['id'];
         $msg_payload = [
             'text'  => $prompt,
             'model' => [
@@ -736,6 +828,39 @@ class Ai_lib
         }
 
         return ['ok' => true, 'data' => $decoded, 'provider' => 'opencode', 'error_code' => null, 'error' => null];
+    }
+
+    private function _http_get_json($url, $timeout = 8, $basic_auth = null)
+    {
+        $ch = curl_init($url);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 3);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
+        if ($basic_auth) {
+            curl_setopt($ch, CURLOPT_USERPWD, $basic_auth);
+        }
+
+        $raw  = curl_exec($ch);
+        $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err  = curl_errno($ch) ? curl_error($ch) : null;
+        curl_close($ch);
+
+        if ($err) {
+            return ['ok' => false, 'json' => null, 'error' => 'เชื่อมต่อไม่สำเร็จ: ' . $err];
+        }
+
+        $json = json_decode((string)$raw, true);
+        if ($code >= 400) {
+            $msg = isset($json['error']['message']) ? $json['error']['message'] : ('HTTP ' . $code);
+            return ['ok' => false, 'json' => $json, 'error' => 'HTTP ' . $code . ': ' . $msg];
+        }
+        if (!is_array($json)) {
+            return ['ok' => false, 'json' => null, 'error' => 'ปลายทางไม่ได้ตอบกลับเป็น JSON'];
+        }
+
+        return ['ok' => true, 'json' => $json, 'error' => null];
     }
 
     private function _http_post_json($url, $payload, $timeout = 15, $basic_auth = null)
