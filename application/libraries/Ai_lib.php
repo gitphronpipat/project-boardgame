@@ -435,33 +435,19 @@ class Ai_lib
                     'message' => 'เว็บบน Vercel เรียก 127.0.0.1 ไม่ได้ (ต้องใช้ Cloudflare Tunnel URL)',
                 ];
             }
-            $saved = $this->CI->firebase_lib->get_by_key('settings', 'ai');
-            $pass = (is_array($saved) && !empty($saved['opencode_password'])) ? (string)$saved['opencode_password'] : (getenv('OPENCODE_PASSWORD') ?: '');
-            $ch = curl_init($cfg['opencode_url'] . '/config/providers');
-            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-            curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 3);
-            curl_setopt($ch, CURLOPT_TIMEOUT, 5);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
-            if ($pass !== '') {
-                curl_setopt($ch, CURLOPT_USERPWD, 'opencode:' . $pass);
-            }
-            $raw = curl_exec($ch);
-            $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            $err = curl_errno($ch) ? curl_error($ch) : null;
-            curl_close($ch);
-
-            if ($err || $code >= 400 || $raw === false) {
+            $res = $this->fetch_opencode_models($cfg['opencode_url']);
+            if (!$res['ok']) {
                 return [
                     'ok'      => false,
                     'code'    => 'opencode_unreachable',
-                    'message' => 'OpenCode ไม่สามารถเชื่อมต่อได้ (' . $cfg['opencode_url'] . ')',
+                    'message' => 'OpenCode ไม่สามารถเชื่อมต่อได้ (' . $cfg['opencode_url'] . ')' . (!empty($res['error']) ? ': ' . $res['error'] : ''),
                 ];
             }
             return [
-                'ok'      => true,
-                'code'    => 'ok',
-                'message' => 'เชื่อมต่อ OpenCode Server สำเร็จ',
+                'ok'          => true,
+                'code'        => 'ok',
+                'message'     => 'เชื่อมต่อ OpenCode Server สำเร็จ (' . count($res['models']) . ' โมเดล)',
+                'live_models' => $res['models'],
             ];
         }
 
