@@ -6,7 +6,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-# ค้นหา opencode CLI จาก PATH หรือโฟลเดอร์ติดตั้งมาตรฐานบน Windows
+# Auto-detect opencode CLI from PATH or common Windows install paths
 $opencodeBin = Get-Command opencode -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
 if (-not $opencodeBin) {
     $candidates = @(
@@ -20,8 +20,8 @@ if (-not $opencodeBin) {
 }
 
 if (-not $opencodeBin) {
-    Write-Host "[!] ไม่พบคำสั่ง opencode ในเครื่องนี้" -ForegroundColor Red
-    Write-Host "กรุณาติดตั้ง OpenCode CLI ก่อน หรือเพิ่ม opencode.exe ลงใน PATH" -ForegroundColor Yellow
+    Write-Host "[ERROR] opencode CLI not found on this machine." -ForegroundColor Red
+    Write-Host "Please install OpenCode CLI or add opencode.exe to your PATH." -ForegroundColor Yellow
     exit 1
 }
 
@@ -48,10 +48,10 @@ Write-Host " Local URL    : http://127.0.0.1:$Port"
 Write-Host " Username     : opencode"
 Write-Host " Password     : $Password" -ForegroundColor Green
 Write-Host "==================================================" -ForegroundColor Cyan
-Write-Host " นำ URL และ Password ด้านบนไปใส่ในหน้า Admin (/home) -> ตั้งค่า AI" -ForegroundColor Yellow
+Write-Host " Paste the URL & Password above into Admin (/home) -> AI Settings." -ForegroundColor Yellow
 
 if ($Tunnel) {
-    Write-Host " หากต้องการให้ Vercel เรียกเข้ามา ให้เปิดอีกหน้าต่างแล้วรัน:" -ForegroundColor Magenta
+    Write-Host " For Vercel access, open another terminal and run:" -ForegroundColor Magenta
     Write-Host "   cloudflared tunnel --url http://127.0.0.1:$Port" -ForegroundColor White
 }
 
