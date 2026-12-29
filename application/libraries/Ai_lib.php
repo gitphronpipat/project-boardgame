@@ -676,6 +676,7 @@ class Ai_lib
             'model'  => $model,
             'format' => 'json',
             'stream' => false,
+            'think'  => false,
             'messages' => [
                 ['role' => 'system', 'content' => $system_prompt],
                 ['role' => 'user', 'content' => $user_prompt],

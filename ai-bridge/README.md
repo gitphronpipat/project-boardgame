@@ -1,9 +1,13 @@
-# ⚡ OpenCode AI Bridge (Sandbox)
+# ⚡ AI Bridge (OpenCode + Ollama Cloudflare Tunnel)
 
-โฟลเดอร์นี้ใช้สำหรับเปิด `opencode serve` ในโหมด Sandbox (`ai-bridge/sandbox/`) เพื่อไม่ให้ Agent มองเห็นไฟล์โค้ดหรือ Config ลับของโปรเจกต์
+โฟลเดอร์นี้ใช้สำหรับเปิด **OpenCode Sandbox (`ai-bridge/sandbox/`)** และ **Cloudflare Tunnel** เพื่อให้เว็บบน **Vercel / มือถือ** เรียกใช้งาน AI ในเครื่องได้โดยอัตโนมัติ
 
-## วิธีใช้งาน (ดับเบิลคลิกได้เลย)
-1. ดับเบิลคลิกไฟล์ **`start-opencode.bat`** (ไม่ต้องพิมพ์คำสั่ง PowerShell เอง)
-2. นำ **URL** และ **Password** ที่แสดงบนหน้าต่างไปใส่ในหน้า **Admin (`/home`) → แท็บ "ตั้งค่า AI"** → ส่วน **OpenCode Bridge**
-3. หากเล่นผ่าน **Vercel / มือถือ** ให้เปิดอีกหน้าต่างแล้วรันคำสั่ง `cloudflared tunnel --url http://127.0.0.1:4096` ตามที่แสดงบนหน้าจอ แล้วนำลิงก์ที่ได้ไปใส่ในช่อง OpenCode URL
-4. กด **"บันทึกการตั้งค่า AI"** แล้วเลือกใช้ **⚡ OpenCode** ในหน้า Admin หรือหน้า Lobby เกม **AI D&D Adventure** ได้เลย
+## วิธีใช้งานแบบ 1-Click (แนะนำ)
+1. ดับเบิลคลิกไฟล์ **`start-all-bridge.bat`** (ปิดหน้าต่าง bridge เก่าก่อนถ้าเปิดค้างไว้)
+2. สคริปต์จะเปิดทั้ง **OpenCode Server**, **Ollama Tunnel** (`--http-host-header localhost` แก้ 403), และ **OpenCode Tunnel** ให้อัตโนมัติ
+3. เมื่อเชื่อมต่อสำเร็จ สคริปต์จะอัปเดต URL และ Password ลง **Firebase `settings/ai`** ให้เองทันที — เปิดเว็บเล่นได้เลยไม่ต้องก๊อปปี้วางเอง!
+
+## วิธีใช้งานแบบแยกหน้าต่าง (Manual)
+1. **`start-opencode.bat`**: เปิด OpenCode Sandbox ที่ `http://127.0.0.1:4096`
+2. **`start-ollama-tunnel.bat`**: เปิด Cloudflare Tunnel ให้ Ollama (`http://localhost:11434`) พร้อม `--http-host-header localhost`
+3. สำหรับ OpenCode บน Vercel ให้รัน `cloudflared tunnel --url http://127.0.0.1:4096 --http-host-header 127.0.0.1` เพิ่มอีกหน้าต่าง แล้วนำ URL + Password ไปกรอกในหน้า **Admin (`/home`) → แท็บ "ตั้งค่า AI"**

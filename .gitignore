@@ -24,3 +24,6 @@ application/cache/*
 
 # Vercel
 .vercel
+
+# AI Bridge runtime logs
+ai-bridge/logs/
