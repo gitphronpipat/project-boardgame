@@ -36,6 +36,7 @@ if ([string]::IsNullOrWhiteSpace($Password)) {
 }
 
 $env:OPENCODE_PASSWORD = $Password
+$env:OPENCODE_SERVER_PASSWORD = $Password
 
 $sandboxDir = Join-Path $PSScriptRoot "sandbox"
 if (-not (Test-Path $sandboxDir)) {

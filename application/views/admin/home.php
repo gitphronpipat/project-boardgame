@@ -1063,7 +1063,18 @@ function testAiConnection() {
     btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i>กำลังทดสอบ...');
     box.removeClass('d-none alert-success alert-danger alert-warning').addClass('alert-info').html('กำลังส่งคำขอทดสอบไปยัง AI...');
 
-    $.get('<?= base_url('home/test_ai_connection') ?>', function(res) {
+    const payload = {
+        provider: $('input[name="provider"]:checked').val() || 'gemini',
+        gemini_model: $('#adminGeminiSelect').val() || '',
+        gemini_api_key: $('#adminGeminiApiKey').val() || '',
+        ollama_url: $('#adminOllamaUrl').val() || '',
+        ollama_model: $('#adminOllamaSelect').val() || '',
+        opencode_url: $('#adminOpencodeUrl').val() || '',
+        opencode_password: $('#adminOpencodePass').val() || '',
+        opencode_model: $('#adminOpencodeSelect').val() || ''
+    };
+
+    $.post('<?= base_url('home/test_ai_connection') ?>', payload, function(res) {
         btn.prop('disabled', false).html('<i class="fas fa-plug me-1"></i>ทดสอบการเชื่อมต่อ AI');
         if (res && res.ok) {
             box.removeClass('alert-info').addClass('alert-success').html(

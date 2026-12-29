@@ -146,13 +146,28 @@ class Ai_lib
         return array_values(array_unique(array_filter($parts)));
     }
 
+    private function _is_vercel_calling_localhost($url)
+    {
+        $is_vercel = (bool)(getenv('VERCEL') || getenv('VERCEL_ENV'));
+        if (!$is_vercel) return false;
+        return (bool)preg_match('#^https?://(localhost|127\.0\.0\.1)(:|/|$)#i', trim((string)$url));
+    }
+
     /**
      * ดึงรายชื่อโมเดลที่ติดตั้งอยู่จริงจาก Ollama (/api/tags)
      */
     public function fetch_ollama_models($base_url = null)
     {
         $cfg = $this->get_settings();
-        $url = rtrim($base_url ? (string)$base_url : $cfg['ollama_url'], '/') . '/api/tags';
+        $base = rtrim($base_url ? (string)$base_url : $cfg['ollama_url'], '/');
+        if ($this->_is_vercel_calling_localhost($base)) {
+            return [
+                'ok'     => false,
+                'models' => [],
+                'error'  => 'เว็บบน Vercel เรียก localhost ในคอมไม่ได้ — กรุณารัน start-ollama-tunnel.bat แล้วนำลิงก์ https://...trycloudflare.com มาวางแทน',
+            ];
+        }
+        $url = $base . '/api/tags';
 
         $ch = curl_init($url);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
@@ -258,6 +273,14 @@ class Ai_lib
         if ($password === null) {
             $saved = $this->CI->firebase_lib->get_by_key('settings', 'ai');
             $password = (is_array($saved) && !empty($saved['opencode_password'])) ? (string)$saved['opencode_password'] : (getenv('OPENCODE_PASSWORD') ?: '');
+        }
+
+        if ($this->_is_vercel_calling_localhost($base)) {
+            return [
+                'ok'     => false,
+                'models' => [],
+                'error'  => 'เว็บบน Vercel เรียก 127.0.0.1 ในคอมไม่ได้ — กรุณารัน cloudflared tunnel --url http://127.0.0.1:4096 แล้วนำลิงก์มาวางแทน',
+            ];
         }
 
         $ch = curl_init($base . '/config/providers');
@@ -392,9 +415,16 @@ class Ai_lib
         }
 
         if ($provider === 'opencode') {
+            if ($this->_is_vercel_calling_localhost($cfg['opencode_url'])) {
+                return [
+                    'ok'      => false,
+                    'code'    => 'opencode_unreachable',
+                    'message' => 'เว็บบน Vercel เรียก 127.0.0.1 ไม่ได้ (ต้องใช้ Cloudflare Tunnel URL)',
+                ];
+            }
             $saved = $this->CI->firebase_lib->get_by_key('settings', 'ai');
             $pass = (is_array($saved) && !empty($saved['opencode_password'])) ? (string)$saved['opencode_password'] : (getenv('OPENCODE_PASSWORD') ?: '');
-            $ch = curl_init($cfg['opencode_url'] . '/api/info');
+            $ch = curl_init($cfg['opencode_url'] . '/config/providers');
             curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
             curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 3);
             curl_setopt($ch, CURLOPT_TIMEOUT, 5);
@@ -479,7 +509,19 @@ class Ai_lib
 
         if ($provider === 'ollama') {
             $model = !empty($override['model']) ? trim((string)$override['model']) : $cfg['ollama_model'];
-            $res = $this->_call_ollama($cfg['ollama_url'], $model, $system_prompt, $user_prompt);
+            $ollama_url = !empty($override['ollama_url']) ? rtrim((string)$override['ollama_url'], '/') : $cfg['ollama_url'];
+            if ($this->_is_vercel_calling_localhost($ollama_url)) {
+                return [
+                    'ok'         => false,
+                    'data'       => null,
+                    'provider'   => 'ollama',
+                    'model'      => $model,
+                    'error_code' => 'ollama_unreachable',
+                    'error'      => 'เว็บบน Vercel เรียก localhost ไม่ได้ — กรุณารัน start-ollama-tunnel.bat แล้วนำลิงก์ https://...trycloudflare.com มาวางในช่อง Ollama Base URL',
+                    'latency_ms' => 0,
+                ];
+            }
+            $res = $this->_call_ollama($ollama_url, $model, $system_prompt, $user_prompt);
             $res['model'] = $model;
             $res['latency_ms'] = (int)round((microtime(true) - $start) * 1000);
             return $res;
@@ -487,9 +529,21 @@ class Ai_lib
 
         if ($provider === 'opencode') {
             $model = !empty($override['model']) ? trim((string)$override['model']) : $cfg['opencode_model'];
+            $oc_url = !empty($override['opencode_url']) ? rtrim((string)$override['opencode_url'], '/') : $cfg['opencode_url'];
+            if ($this->_is_vercel_calling_localhost($oc_url)) {
+                return [
+                    'ok'         => false,
+                    'data'       => null,
+                    'provider'   => 'opencode',
+                    'model'      => $model,
+                    'error_code' => 'opencode_unreachable',
+                    'error'      => 'เว็บบน Vercel เรียก 127.0.0.1 ไม่ได้ — กรุณาใช้ลิงก์ Cloudflare Tunnel ในช่อง OpenCode URL',
+                    'latency_ms' => 0,
+                ];
+            }
             $saved = $this->CI->firebase_lib->get_by_key('settings', 'ai');
-            $pass  = (is_array($saved) && !empty($saved['opencode_password'])) ? (string)$saved['opencode_password'] : (getenv('OPENCODE_PASSWORD') ?: '');
-            $res   = $this->_call_opencode($cfg['opencode_url'], $pass, $model, $system_prompt, $user_prompt);
+            $pass  = !empty($override['opencode_password']) ? (string)$override['opencode_password'] : ((is_array($saved) && !empty($saved['opencode_password'])) ? (string)$saved['opencode_password'] : (getenv('OPENCODE_PASSWORD') ?: ''));
+            $res   = $this->_call_opencode($oc_url, $pass, $model, $system_prompt, $user_prompt);
             $res['model'] = $model;
             $res['latency_ms'] = (int)round((microtime(true) - $start) * 1000);
             return $res;
@@ -498,6 +552,10 @@ class Ai_lib
         // Default: Gemini REST API with Multi-Key failover
         $model = !empty($override['model']) ? trim((string)$override['model']) : $cfg['gemini_model'];
         $keys  = $this->_get_gemini_keys();
+        if (!empty($override['api_key'])) {
+            $extra = array_values(array_unique(array_filter(array_map('trim', explode(',', (string)$override['api_key'])))));
+            $keys  = array_values(array_unique(array_merge($extra, $keys)));
+        }
         if (empty($keys)) {
             return [
                 'ok'         => false,
@@ -550,12 +608,13 @@ class Ai_lib
     /**
      * ทดสอบการเชื่อมต่อ AI จากหน้า Admin
      */
-    public function test_connection()
+    public function test_connection($override = [])
     {
         return $this->generate_json(
             'You are a concise healthcheck assistant. Always respond with valid JSON.',
             'Return JSON: {"status":"ok","reply":"พร้อมดำเนินเรื่อง D&D แล้ว!"}',
-            100
+            100,
+            $override
         );
     }
 

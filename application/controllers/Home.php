@@ -585,11 +585,27 @@ class Home extends CI_Controller
     }
 
     /**
-     * ทดสอบการเชื่อมต่อ AI ปัจจุบัน (AJAX)
+     * ทดสอบการเชื่อมต่อ AI ปัจจุบัน (รองรับค่าที่กำลังพิมพ์ในฟอร์มก่อนกดบันทึก)
      */
     public function test_ai_connection()
     {
-        $res = $this->ai_lib->test_connection();
+        $provider = trim((string)$this->input->get_post('provider'));
+        $override = [];
+        if ($provider !== '') {
+            $override['provider'] = $provider;
+            if ($provider === 'gemini') {
+                $override['model']   = trim((string)$this->input->get_post('gemini_model'));
+                $override['api_key'] = trim((string)$this->input->get_post('gemini_api_key'));
+            } elseif ($provider === 'ollama') {
+                $override['model']      = trim((string)$this->input->get_post('ollama_model'));
+                $override['ollama_url'] = trim((string)$this->input->get_post('ollama_url'));
+            } elseif ($provider === 'opencode') {
+                $override['model']             = trim((string)$this->input->get_post('opencode_model'));
+                $override['opencode_url']      = trim((string)$this->input->get_post('opencode_url'));
+                $override['opencode_password'] = trim((string)$this->input->get_post('opencode_password'));
+            }
+        }
+        $res = $this->ai_lib->test_connection($override);
         return $this->output
             ->set_content_type('application/json')
             ->set_output(json_encode($res));
