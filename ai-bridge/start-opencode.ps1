@@ -6,10 +6,12 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-# Auto-detect opencode CLI from PATH or common Windows install paths
-$opencodeBin = Get-Command opencode -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+# Auto-detect opencode CLI from PATH or common Windows install paths (including OpenCode Desktop)
+$opencodeBin = Get-Command opencode, opencode-cli -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
 if (-not $opencodeBin) {
     $candidates = @(
+        "$env:LOCALAPPDATA\Programs\ai.opencode.desktop\opencode-cli.exe",
+        "$env:LOCALAPPDATA\Programs\OpenCode\opencode-cli.exe",
         "$env:USERPROFILE\.opencode\bin\opencode.exe",
         "$env:LOCALAPPDATA\Programs\OpenCode\opencode.exe",
         "$env:USERPROFILE\AppData\Local\opencode\opencode.exe"
