@@ -844,36 +844,141 @@
                     </div>
                 </form>
 
-                <!-- System Error & Security Logs -->
+                <!-- System Error, AI & Gameplay Logs -->
+                <?php
+                    $lcfg = isset($log_settings) ? $log_settings : ['retention_hours' => 24, 'max_entries' => 200];
+                    $ret_h = isset($lcfg['retention_hours']) ? (int)$lcfg['retention_hours'] : 24;
+                    $max_e = isset($lcfg['max_entries']) ? (int)$lcfg['max_entries'] : 200;
+                ?>
                 <div class="mt-4 pt-3 border-top border-white border-opacity-10">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <h6 class="text-white mb-0"><i class="fas fa-clipboard-list text-warning me-2"></i>System Logs (40 รายการล่าสุด)</h6>
-                        <a href="<?= base_url('home/clear_system_logs') ?>" class="btn btn-outline-danger btn-sm rounded-pill" onclick="return confirm('ต้องการล้าง System Logs ทั้งหมดหรือไม่?')">
-                            <i class="fas fa-trash me-1"></i>ล้าง Log
-                        </a>
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                        <div>
+                            <h6 class="text-white mb-0"><i class="fas fa-clipboard-list text-warning me-2"></i>System, AI &amp; Gameplay Logs (แสดงล่าสุด <?= count($system_logs) ?> / สูงสุด <?= $max_e ?>)</h6>
+                            <small class="text-muted">เก็บประวัติการเล่นเกม + สาเหตุที่กด AI ไม่ได้ (ตั้งเวลาลบอัตโนมัติหรือลบเองได้)</small>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <a href="<?= base_url('home/prune_system_logs') ?>" class="btn btn-outline-warning btn-sm rounded-pill">
+                                <i class="fas fa-broom me-1"></i>ลบที่หมดอายุตอนนี้
+                            </a>
+                            <a href="<?= base_url('home/clear_system_logs') ?>" class="btn btn-outline-danger btn-sm rounded-pill" onclick="return confirm('ต้องการล้าง System Logs ทั้งหมดหรือไม่?')">
+                                <i class="fas fa-trash me-1"></i>ล้าง Log ทั้งหมด
+                            </a>
+                        </div>
                     </div>
-                    <div class="table-responsive" style="max-height: 260px; overflow-y: auto;">
-                        <table class="table table-dark-custom table-sm small mb-0">
+
+                    <!-- Auto-Delete Retention Form -->
+                    <form action="<?= base_url('home/save_log_settings') ?>" method="post" class="p-3 rounded-3 mb-3" style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08);">
+                        <div class="row g-2 align-items-end">
+                            <div class="col-12 col-md-5">
+                                <label class="form-label text-white small mb-1"><i class="fas fa-clock me-1 text-info"></i>เวลาลบ Log อัตโนมัติ (Retention)</label>
+                                <select name="retention_hours" class="form-select form-select-sm form-control-dark">
+                                    <option value="0" <?= $ret_h === 0 ? 'selected' : '' ?>>ไม่ลบอัตโนมัติ (เก็บไว้ให้แอดมินลบเอง)</option>
+                                    <option value="1" <?= $ret_h === 1 ? 'selected' : '' ?>>ลบอัตโนมัติเมื่อเก่ากว่า 1 ชั่วโมง</option>
+                                    <option value="6" <?= $ret_h === 6 ? 'selected' : '' ?>>ลบอัตโนมัติเมื่อเก่ากว่า 6 ชั่วโมง</option>
+                                    <option value="24" <?= $ret_h === 24 ? 'selected' : '' ?>>ลบอัตโนมัติเมื่อเก่ากว่า 24 ชั่วโมง (1 วัน)</option>
+                                    <option value="72" <?= $ret_h === 72 ? 'selected' : '' ?>>ลบอัตโนมัติเมื่อเก่ากว่า 3 วัน</option>
+                                    <option value="168" <?= $ret_h === 168 ? 'selected' : '' ?>>ลบอัตโนมัติเมื่อเก่ากว่า 7 วัน</option>
+                                    <option value="720" <?= $ret_h === 720 ? 'selected' : '' ?>>ลบอัตโนมัติเมื่อเก่ากว่า 30 วัน</option>
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <label class="form-label text-white small mb-1">เก็บสูงสุด (รายการ)</label>
+                                <select name="max_entries" class="form-select form-select-sm form-control-dark">
+                                    <?php foreach ([50, 100, 200, 500] as $cap): ?>
+                                        <option value="<?= $cap ?>" <?= $max_e === $cap ? 'selected' : '' ?>><?= $cap ?> รายการ</option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-4 text-end">
+                                <button type="submit" class="btn btn-sm btn-primary rounded-pill w-100">
+                                    <i class="fas fa-save me-1"></i>บันทึกเวลาลบอัตโนมัติ
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+
+                    <!-- Client-side Filters -->
+                    <div class="row g-2 mb-2">
+                        <div class="col-6 col-md-3">
+                            <select id="logFilterCat" class="form-select form-select-sm form-control-dark" onchange="filterSystemLogs()">
+                                <option value="">ทุกหมวด (AI / เกม / ระบบ)</option>
+                                <option value="ai">AI (ปัญหา/การเชื่อมต่อ)</option>
+                                <option value="game">เกม (ห้อง/เทิร์น/ผล)</option>
+                                <option value="auth">Auth (เข้าสู่ระบบ)</option>
+                                <option value="admin">Admin</option>
+                                <option value="system">System</option>
+                            </select>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <select id="logFilterLvl" class="form-select form-select-sm form-control-dark" onchange="filterSystemLogs()">
+                                <option value="">ทุกระดับ (Level)</option>
+                                <option value="ERROR">ERROR (เฉพาะที่พัง)</option>
+                                <option value="WARN">WARN (แจ้งเตือน/Fallback)</option>
+                                <option value="SUCCESS">SUCCESS</option>
+                                <option value="INFO">INFO</option>
+                            </select>
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <input type="text" id="logFilterText" class="form-control form-control-sm form-control-dark" placeholder="ค้นหาข้อความ, ชื่อผู้ใช้, ห้อง, โมเดล, URL..." oninput="filterSystemLogs()">
+                        </div>
+                    </div>
+
+                    <div class="table-responsive" style="max-height: 380px; overflow-y: auto;">
+                        <table class="table table-dark-custom table-sm small mb-0" id="systemLogsTable">
                             <thead>
                                 <tr>
                                     <th>เวลา</th>
+                                    <th>หมวด</th>
                                     <th>ระดับ</th>
                                     <th>จุดเกิดเหตุ</th>
                                     <th>ผู้ใช้</th>
-                                    <th>ข้อความ</th>
+                                    <th>รายละเอียด &amp; สาเหตุ</th>
+                                    <th class="text-end">ลบ</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                <?php if (!empty($system_logs)): foreach ($system_logs as $lg): ?>
-                                <tr>
+                                <?php if (!empty($system_logs)): foreach ($system_logs as $lg):
+                                    $lg_id  = !empty($lg['firebase_key']) ? $lg['firebase_key'] : (isset($lg['id']) ? $lg['id'] : '');
+                                    $lg_cat = strtolower(isset($lg['category']) ? (string)$lg['category'] : 'system');
+                                    $lg_lvl = strtoupper(isset($lg['level']) ? (string)$lg['level'] : 'INFO');
+                                    $lvl_cls = 'bg-secondary';
+                                    if ($lg_lvl === 'ERROR') $lvl_cls = 'bg-danger';
+                                    elseif ($lg_lvl === 'WARN') $lvl_cls = 'bg-warning text-dark';
+                                    elseif ($lg_lvl === 'SUCCESS') $lvl_cls = 'bg-success';
+                                    elseif ($lg_lvl === 'INFO') $lvl_cls = 'bg-info text-dark';
+
+                                    $cat_cls = 'bg-dark border border-secondary';
+                                    if ($lg_cat === 'ai') $cat_cls = 'bg-primary';
+                                    elseif ($lg_cat === 'game') $cat_cls = 'bg-success';
+                                    elseif ($lg_cat === 'auth') $cat_cls = 'bg-warning text-dark';
+
+                                    $ctx_raw = isset($lg['context']) ? (string)$lg['context'] : '';
+                                ?>
+                                <tr class="log-row" data-cat="<?= htmlspecialchars($lg_cat) ?>" data-lvl="<?= htmlspecialchars($lg_lvl) ?>">
                                     <td class="text-nowrap"><?= isset($lg['time']) ? date('d/m H:i:s', (int)$lg['time']) : '-' ?></td>
-                                    <td><span class="badge <?= (isset($lg['level']) && $lg['level'] === 'ERROR') ? 'bg-danger' : 'bg-warning text-dark' ?>"><?= htmlspecialchars(isset($lg['level']) ? $lg['level'] : 'INFO') ?></span></td>
+                                    <td><span class="badge <?= $cat_cls ?>"><?= strtoupper(htmlspecialchars($lg_cat)) ?></span></td>
+                                    <td><span class="badge <?= $lvl_cls ?>"><?= htmlspecialchars($lg_lvl) ?></span></td>
                                     <td><code><?= htmlspecialchars(isset($lg['source']) ? $lg['source'] : '-') ?></code></td>
                                     <td><?= htmlspecialchars(isset($lg['user']) ? $lg['user'] : '-') ?></td>
-                                    <td><?= htmlspecialchars(isset($lg['message']) ? $lg['message'] : '-') ?></td>
+                                    <td>
+                                        <div><?= htmlspecialchars(isset($lg['message']) ? $lg['message'] : '-') ?></div>
+                                        <?php if ($ctx_raw !== '' && $ctx_raw !== '[]'): ?>
+                                        <details class="mt-1">
+                                            <summary class="text-info" style="cursor:pointer;">ดูรายละเอียดเทคนิค (Context)</summary>
+                                            <pre class="mb-0 mt-1 p-2 rounded small text-light" style="background:rgba(0,0,0,0.45); white-space:pre-wrap; word-break:break-all;"><?= htmlspecialchars($ctx_raw) ?></pre>
+                                        </details>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="text-end">
+                                        <?php if ($lg_id !== ''): ?>
+                                        <a href="<?= base_url('home/delete_system_log/' . urlencode($lg_id)) ?>" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="return confirm('ลบ Log รายการนี้?')" title="ลบรายการนี้">
+                                            <i class="fas fa-times"></i>
+                                        </a>
+                                        <?php endif; ?>
+                                    </td>
                                 </tr>
                                 <?php endforeach; else: ?>
-                                <tr><td colspan="5" class="text-center py-3 text-muted">ยังไม่มี Error Log ในระบบ</td></tr>
+                                <tr><td colspan="7" class="text-center py-3 text-muted">ยังไม่มี Log ในระบบ</td></tr>
                                 <?php endif; ?>
                             </tbody>
                         </table>
@@ -1164,6 +1269,20 @@ function syncOpencodeModels() {
         }
     }, 'json').fail(function() {
         btn.prop('disabled', false).html('<i class="fas fa-sync-alt me-1"></i>ดึงโมเดลจาก OpenCode');
+    });
+}
+function filterSystemLogs() {
+    const cat = ($('#logFilterCat').val() || '').toLowerCase();
+    const lvl = ($('#logFilterLvl').val() || '').toUpperCase();
+    const q   = ($('#logFilterText').val() || '').toLowerCase().trim();
+    $('#systemLogsTable tbody tr.log-row').each(function() {
+        const rowCat = ($(this).data('cat') || '').toString().toLowerCase();
+        const rowLvl = ($(this).data('lvl') || '').toString().toUpperCase();
+        const txt    = ($(this).text() || '').toLowerCase();
+        const okCat  = !cat || rowCat === cat;
+        const okLvl  = !lvl || rowLvl === lvl;
+        const okQ    = !q || txt.indexOf(q) !== -1;
+        $(this).toggle(okCat && okLvl && okQ);
     });
 }
 </script>

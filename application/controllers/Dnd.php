@@ -17,6 +17,7 @@ class Dnd extends CI_Controller
         }
         $this->load->library('firebase_lib');
         $this->load->library('ai_lib');
+        $this->load->library('system_log');
         $this->load->model('Dnd_model', 'dnd_model');
     }
 
@@ -43,6 +44,11 @@ class Dnd extends CI_Controller
 
             $room = $this->dnd_model->create_initial_room($room_id, $host, $players, $settings);
             $this->firebase_lib->set('games/dnd', $room_id, $room);
+            $this->system_log->record('INFO', 'Dnd::room', 'สร้างห้อง D&D ใหม่: ' . $room_id, [
+                'room_id'       => $room_id,
+                'host'          => $host,
+                'players_count' => count($players),
+            ], 'game');
         } else {
             $players = isset($room['players']) && is_array($room['players']) ? $room['players'] : [];
             if (!in_array($username, $players) && count($players) < 15) {
@@ -181,6 +187,12 @@ class Dnd extends CI_Controller
 
         $probe = $this->ai_lib->preflight_check($provider, $model);
         if (!$probe['ok']) {
+            $this->system_log->record('ERROR', 'Dnd::switch_ai', 'สลับ AI ในห้องไม่สำเร็จ: ' . (isset($probe['message']) ? $probe['message'] : ''), [
+                'room_id'  => $room_id,
+                'provider' => $provider,
+                'model'    => $model,
+                'code'     => isset($probe['code']) ? $probe['code'] : '',
+            ], 'ai');
             return $this->output->set_content_type('application/json')->set_output(json_encode($probe));
         }
 
@@ -190,6 +202,12 @@ class Dnd extends CI_Controller
             'last_ai_notice' => '',
             'updated_at'     => time(),
         ]);
+
+        $this->system_log->record('INFO', 'Dnd::switch_ai', 'Host เปลี่ยน AI เป็น ' . strtoupper($provider) . ' (' . $probe['model'] . ')', [
+            'room_id'  => $room_id,
+            'provider' => $provider,
+            'model'    => $probe['model'],
+        ], 'game');
 
         return $this->output->set_content_type('application/json')->set_output(json_encode([
             'ok'       => true,
@@ -301,6 +319,13 @@ class Dnd extends CI_Controller
             'updated_at'     => time(),
         ]);
 
+        $this->system_log->record('INFO', 'Dnd::finalize_story', 'เลือกเนื้อเรื่อง: ' . $chosen['world'], [
+            'room_id' => $room_id,
+            'world'   => $chosen['world'],
+            'goal'    => $chosen['goal'],
+            'random'  => $is_random,
+        ], 'game');
+
         return $this->output->set_content_type('application/json')->set_output(json_encode(['status' => 'ok', 'chosen' => $chosen]));
     }
 
@@ -372,6 +397,13 @@ class Dnd extends CI_Controller
             'last_roll'          => null,
             'updated_at'         => time(),
         ]);
+
+        $this->system_log->record('INFO', 'Dnd::start_adventure', 'เริ่มผจญภัย D&D เฟส 3 (' . count($players) . ' คน)', [
+            'room_id'     => $room_id,
+            'players'     => count($players),
+            'ai_provider' => !empty($room['ai_provider']) ? $room['ai_provider'] : 'default',
+            'ai_model'    => !empty($room['ai_model']) ? $room['ai_model'] : '',
+        ], 'game');
 
         return $this->output->set_content_type('application/json')->set_output(json_encode(['status' => 'ok']));
     }
@@ -543,6 +575,18 @@ class Dnd extends CI_Controller
         ];
 
         $this->firebase_lib->update('games/dnd', $room_id, $update_data);
+
+        $log_level = ($ai_notice !== '') ? 'WARN' : 'INFO';
+        $this->system_log->record($log_level, 'Dnd::play_turn', 'เทิร์น #' . (int)$room['round'] . ': ' . $action_clean . ($ai_notice !== '' ? ' | ' . $ai_notice : ''), [
+            'room_id'       => $room_id,
+            'round'         => (int)$room['round'],
+            'used_provider' => $used_provider,
+            'used_model'    => $used_model,
+            'roll_total'    => $roll_info['needed_roll'] ? $roll_info['total'] : null,
+            'hp_delta'      => $hp_delta,
+            'progress'      => $new_progress,
+            'outcome'       => $new_status,
+        ], 'game');
 
         if ($new_status === 'won' || $new_status === 'lost') {
             $is_win = ($new_status === 'won');

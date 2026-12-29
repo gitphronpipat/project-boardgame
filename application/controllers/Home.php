@@ -24,6 +24,7 @@ class Home extends CI_Controller
         $this->load->model('Game_model', 'game');
         $this->load->library('firebase_lib');
         $this->load->library('ai_lib');
+        $this->load->library('system_log');
     }
 
     /**
@@ -113,18 +114,10 @@ class Home extends CI_Controller
         // 6. ดึงข้อมูลห้องแชท
         $chats_raw = $this->firebase_lib->get_all('chats');
 
-        // 7. ดึงรายการเกมทั้งหมด & System Logs
+        // 7. ดึงรายการเกมทั้งหมด & System Logs (พร้อม auto-prune ตาม retention)
         $games = $this->game->get_all();
-        $system_logs = $this->firebase_lib->get_all('system_logs');
-        if (is_array($system_logs)) {
-            usort($system_logs, function ($a, $b) {
-                $ta = isset($a['time']) ? (int)$a['time'] : 0;
-                $tb = isset($b['time']) ? (int)$b['time'] : 0;
-                return $tb - $ta;
-            });
-        } else {
-            $system_logs = [];
-        }
+        $log_settings = $this->system_log->get_settings();
+        $system_logs  = $this->system_log->get_logs(200);
 
         // สรุปสถิติต่างๆ
         $now = time();
@@ -170,6 +163,7 @@ class Home extends CI_Controller
             'games'              => $games,
             'ai_settings'        => $this->ai_lib->get_settings(),
             'system_logs'        => $system_logs,
+            'log_settings'       => $log_settings,
             'stats'              => [
                 'total_users'     => count($all_users),
                 'admin_count'     => $admin_count,
@@ -612,13 +606,61 @@ class Home extends CI_Controller
     }
 
     /**
+     * บันทึกการตั้งค่าเวลาลบ Log อัตโนมัติ (Retention) และจำนวนสูงสุด
+     */
+    public function save_log_settings()
+    {
+        if ($this->input->method() === 'post') {
+            $retention = (int)$this->input->post('retention_hours');
+            $max_cap   = (int)$this->input->post('max_entries');
+            $uname     = (string)$this->session->userdata('username');
+
+            $saved = $this->system_log->save_settings($retention, $max_cap, $uname);
+            $removed = $this->system_log->prune_expired();
+            $this->system_log->record('INFO', 'Home::save_log_settings', 'ตั้งค่าลบ Log อัตโนมัติ: ' . ($saved['retention_hours'] === 0 ? 'ไม่ลบอัตโนมัติ' : $saved['retention_hours'] . ' ชม.') . ' (สูงสุด ' . $saved['max_entries'] . ' รายการ)', [
+                'retention_hours' => $saved['retention_hours'],
+                'max_entries'     => $saved['max_entries'],
+                'pruned_now'      => $removed,
+            ], 'admin');
+
+            $this->session->set_flashdata('result', 'true');
+            $this->session->set_flashdata('message', 'บันทึกตั้งค่า Log สำเร็จ' . ($removed > 0 ? " (ลบ Log เก่าที่หมดอายุออก {$removed} รายการ)" : ''));
+        }
+        redirect('home');
+    }
+
+    /**
+     * ลบ Log ที่หมดอายุตามเวลาที่ตั้งไว้ทันที
+     */
+    public function prune_system_logs()
+    {
+        $removed = $this->system_log->prune_expired();
+        $this->session->set_flashdata('result', 'true');
+        $this->session->set_flashdata('message', $removed > 0 ? "ลบ Log ที่หมดอายุออก {$removed} รายการแล้ว" : 'ไม่มี Log ที่หมดอายุในขณะนี้');
+        redirect('home');
+    }
+
+    /**
+     * ลบ System Log เฉพาะ 1 รายการ
+     */
+    public function delete_system_log($id = null)
+    {
+        if ($id) {
+            $this->system_log->delete_one($id);
+            $this->session->set_flashdata('result', 'true');
+            $this->session->set_flashdata('message', 'ลบ Log รายการที่เลือกเรียบร้อยแล้ว');
+        }
+        redirect('home');
+    }
+
+    /**
      * ล้าง System Logs ทั้งหมดใน Firebase
      */
     public function clear_system_logs()
     {
-        $this->firebase_lib->delete('system_logs', '');
+        $this->system_log->clear_all();
         $this->session->set_flashdata('result', 'true');
-        $this->session->set_flashdata('message', 'ล้าง System Logs เรียบร้อยแล้ว');
+        $this->session->set_flashdata('message', 'ล้าง System Logs ทั้งหมดเรียบร้อยแล้ว');
         redirect('home');
     }
 }

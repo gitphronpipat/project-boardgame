@@ -38,6 +38,7 @@ class Ai_lib
     {
         $this->CI =& get_instance();
         $this->CI->load->library('firebase_lib');
+        $this->CI->load->library('system_log');
     }
 
     private function _normalize_model_list($raw, $fallback)
@@ -362,6 +363,11 @@ class Ai_lib
 
         $target_model = !empty($res['model']) ? $res['model'] : ($model ?: $provider);
         if ($res['ok']) {
+            $this->CI->system_log->record('SUCCESS', 'Ai_lib::preflight_check', 'AI พร้อมใช้งาน (' . $provider . ' / ' . $target_model . ')', [
+                'provider'   => $provider,
+                'model'      => $target_model,
+                'latency_ms' => $res['latency_ms'],
+            ], 'ai');
             return [
                 'ok'         => true,
                 'code'       => 'ok',
@@ -383,6 +389,13 @@ class Ai_lib
             stripos($err, 'exhausted') !== false ||
             stripos($err, 'insufficient') !== false
         ) {
+            $this->CI->system_log->record('ERROR', 'Ai_lib::preflight_check', 'AI หมดโควตา/Token: ' . $target_model, [
+                'provider'   => $provider,
+                'model'      => $target_model,
+                'code'       => 'quota_exceeded',
+                'latency_ms' => $res['latency_ms'],
+                'error'      => $err,
+            ], 'ai');
             return [
                 'ok'         => false,
                 'code'       => 'quota_exceeded',
@@ -392,6 +405,13 @@ class Ai_lib
                 'message'    => 'โมเดล ' . $target_model . ' หมด Token/โควตาแล้ว! กรุณาเปลี่ยนโมเดลหรือเปลี่ยนไปใช้ AI ตัวอื่น',
             ];
         }
+
+        $this->CI->system_log->record('ERROR', 'Ai_lib::preflight_check', 'Preflight ไม่ผ่าน (' . $target_model . '): ' . ($err ?: 'เชื่อมต่อไม่ได้'), [
+            'provider'   => $provider,
+            'model'      => $target_model,
+            'code'       => $code,
+            'latency_ms' => $res['latency_ms'],
+        ], 'ai');
 
         return [
             'ok'         => false,
@@ -413,12 +433,22 @@ class Ai_lib
         if ($provider === 'ollama') {
             $res = $this->fetch_ollama_models($cfg['ollama_url']);
             if (!$res['ok']) {
+                $this->CI->system_log->record('ERROR', 'Ai_lib::check_provider_status', 'กดเลือก Local AI ไม่ได้: ' . (!empty($res['error']) ? $res['error'] : 'เชื่อมต่อไม่ได้'), [
+                    'provider' => 'ollama',
+                    'url'      => $cfg['ollama_url'],
+                    'code'     => 'ollama_unreachable',
+                    'error'    => isset($res['error']) ? $res['error'] : '',
+                ], 'ai');
                 return [
                     'ok'      => false,
                     'code'    => 'ollama_unreachable',
                     'message' => 'Local AI ไม่สามารถเชื่อมต่อได้ (' . $cfg['ollama_url'] . ')',
                 ];
             }
+            $this->CI->system_log->record('INFO', 'Ai_lib::check_provider_status', 'ตรวจสอบ Local AI สำเร็จ (' . count($res['models']) . ' โมเดล)', [
+                'provider' => 'ollama',
+                'url'      => $cfg['ollama_url'],
+            ], 'ai');
             return [
                 'ok'          => true,
                 'code'        => 'ok',
@@ -429,6 +459,11 @@ class Ai_lib
 
         if ($provider === 'opencode') {
             if ($this->_is_vercel_calling_localhost($cfg['opencode_url'])) {
+                $this->CI->system_log->record('ERROR', 'Ai_lib::check_provider_status', 'กดเลือก OpenCode ไม่ได้: เว็บบน Vercel เรียก 127.0.0.1 ไม่ได้', [
+                    'provider' => 'opencode',
+                    'url'      => $cfg['opencode_url'],
+                    'code'     => 'opencode_unreachable',
+                ], 'ai');
                 return [
                     'ok'      => false,
                     'code'    => 'opencode_unreachable',
@@ -437,12 +472,22 @@ class Ai_lib
             }
             $res = $this->fetch_opencode_models($cfg['opencode_url']);
             if (!$res['ok']) {
+                $this->CI->system_log->record('ERROR', 'Ai_lib::check_provider_status', 'กดเลือก OpenCode ไม่ได้: ' . (!empty($res['error']) ? $res['error'] : 'เชื่อมต่อไม่ได้'), [
+                    'provider' => 'opencode',
+                    'url'      => $cfg['opencode_url'],
+                    'code'     => 'opencode_unreachable',
+                    'error'    => isset($res['error']) ? $res['error'] : '',
+                ], 'ai');
                 return [
                     'ok'      => false,
                     'code'    => 'opencode_unreachable',
                     'message' => 'OpenCode ไม่สามารถเชื่อมต่อได้ (' . $cfg['opencode_url'] . ')' . (!empty($res['error']) ? ': ' . $res['error'] : ''),
                 ];
             }
+            $this->CI->system_log->record('INFO', 'Ai_lib::check_provider_status', 'ตรวจสอบ OpenCode สำเร็จ (' . count($res['models']) . ' โมเดล)', [
+                'provider' => 'opencode',
+                'url'      => $cfg['opencode_url'],
+            ], 'ai');
             return [
                 'ok'          => true,
                 'code'        => 'ok',
@@ -454,6 +499,10 @@ class Ai_lib
         if ($provider === 'gemini') {
             $keys = $this->_get_gemini_keys();
             if (empty($keys)) {
+                $this->CI->system_log->record('ERROR', 'Ai_lib::check_provider_status', 'กดเลือก Gemini ไม่ได้: ยังไม่ได้ตั้งค่า Gemini API Key', [
+                    'provider' => 'gemini',
+                    'code'     => 'gemini_no_key',
+                ], 'ai');
                 return [
                     'ok'      => false,
                     'code'    => 'gemini_no_key',
@@ -461,6 +510,10 @@ class Ai_lib
                 ];
             }
             if ($cfg['gemini_quota_exhausted_at'] > 0 && (time() - $cfg['gemini_quota_exhausted_at']) <= 300) {
+                $this->CI->system_log->record('WARN', 'Ai_lib::check_provider_status', 'Gemini อยู่ในช่วงคูลดาวน์หมดโควตา', [
+                    'provider' => 'gemini',
+                    'code'     => 'gemini_quota_exceeded',
+                ], 'ai');
                 return [
                     'ok'      => false,
                     'code'    => 'gemini_quota_exceeded',
@@ -523,6 +576,15 @@ class Ai_lib
             $res = $this->_call_ollama($ollama_url, $model, $system_prompt, $user_prompt);
             $res['model'] = $model;
             $res['latency_ms'] = (int)round((microtime(true) - $start) * 1000);
+            if ($res['ok']) {
+                $this->CI->system_log->record('INFO', 'Ai_lib::ollama', 'Ollama ตอบกลับสำเร็จ (' . $model . ')', [
+                    'provider' => 'ollama', 'model' => $model, 'url' => $ollama_url, 'latency_ms' => $res['latency_ms'],
+                ], 'ai');
+            } else {
+                $this->CI->system_log->record('ERROR', 'Ai_lib::ollama', 'Ollama ล้มเหลว: ' . $res['error'], [
+                    'provider' => 'ollama', 'model' => $model, 'url' => $ollama_url, 'code' => $res['error_code'], 'latency_ms' => $res['latency_ms'],
+                ], 'ai');
+            }
             return $res;
         }
 
@@ -530,6 +592,9 @@ class Ai_lib
             $model = !empty($override['model']) ? trim((string)$override['model']) : $cfg['opencode_model'];
             $oc_url = !empty($override['opencode_url']) ? rtrim((string)$override['opencode_url'], '/') : $cfg['opencode_url'];
             if ($this->_is_vercel_calling_localhost($oc_url)) {
+                $this->CI->system_log->record('ERROR', 'Ai_lib::opencode', 'เว็บบน Vercel เรียก 127.0.0.1 ไม่ได้', [
+                    'provider' => 'opencode', 'model' => $model, 'url' => $oc_url, 'code' => 'opencode_unreachable',
+                ], 'ai');
                 return [
                     'ok'         => false,
                     'data'       => null,
@@ -545,6 +610,15 @@ class Ai_lib
             $res   = $this->_call_opencode($oc_url, $pass, $model, $system_prompt, $user_prompt);
             $res['model'] = $model;
             $res['latency_ms'] = (int)round((microtime(true) - $start) * 1000);
+            if ($res['ok']) {
+                $this->CI->system_log->record('INFO', 'Ai_lib::opencode', 'OpenCode ตอบกลับสำเร็จ (' . $model . ')', [
+                    'provider' => 'opencode', 'model' => $model, 'url' => $oc_url, 'latency_ms' => $res['latency_ms'],
+                ], 'ai');
+            } else {
+                $this->CI->system_log->record('ERROR', 'Ai_lib::opencode', 'OpenCode ล้มเหลว: ' . $res['error'], [
+                    'provider' => 'opencode', 'model' => $model, 'url' => $oc_url, 'code' => $res['error_code'], 'latency_ms' => $res['latency_ms'],
+                ], 'ai');
+            }
             return $res;
         }
 
@@ -590,8 +664,7 @@ class Ai_lib
             $this->CI->firebase_lib->update('settings', 'ai', ['gemini_quota_exhausted_at' => time()]);
         }
 
-        $this->CI->load->library('system_log');
-        $this->CI->system_log->record('ERROR', 'Ai_lib::gemini', $last_err, ['model' => $model, 'code' => $last_code]);
+        $this->CI->system_log->record('ERROR', 'Ai_lib::gemini', $last_err, ['provider' => 'gemini', 'model' => $model, 'code' => $last_code], 'ai');
 
         return [
             'ok'         => false,

@@ -622,6 +622,14 @@ class Player extends CI_Controller
                 'redirect_url' => $redirect_url,
             ]);
 
+            $this->load->library('system_log');
+            $this->system_log->record('INFO', 'Player::start_lobby_game', 'เริ่มเกม ' . strtoupper($game_key) . ' ห้อง ' . $room_id, [
+                'room_id'       => $room_id,
+                'game_key'      => $game_key,
+                'host'          => $host,
+                'players_count' => count($players),
+            ], 'game');
+
             return $this->output
                 ->set_content_type('application/json')
                 ->set_output(json_encode([
@@ -629,6 +637,10 @@ class Player extends CI_Controller
                     'redirect_url' => $redirect_url,
                 ]));
         } catch (\Throwable $e) {
+            $this->load->library('system_log');
+            $this->system_log->record('ERROR', 'Player::start_lobby_game', 'เริ่มเกมล้มเหลว: ' . $e->getMessage(), [
+                'room_id' => $room_id,
+            ], 'game');
             return $this->output
                 ->set_content_type('application/json')
                 ->set_output(json_encode([
