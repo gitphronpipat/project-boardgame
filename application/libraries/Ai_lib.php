@@ -194,14 +194,22 @@ class Ai_lib
     /**
      * ดึงรายชื่อโมเดลที่ API Key ของ Gemini รองรับจริง (GET /v1beta/models)
      */
-    public function fetch_gemini_models()
+    public function fetch_gemini_models($override_key = null)
     {
-        $keys = $this->_get_gemini_keys();
-        if (empty($keys)) {
-            return ['ok' => false, 'models' => [], 'error' => 'ยังไม่ได้ตั้งค่า Gemini API Key'];
+        $use_key = '';
+        if (!empty($override_key)) {
+            $parts = array_values(array_unique(array_filter(array_map('trim', explode(',', (string)$override_key)))));
+            $use_key = !empty($parts) ? $parts[0] : '';
+        }
+        if ($use_key === '') {
+            $keys = $this->_get_gemini_keys();
+            if (empty($keys)) {
+                return ['ok' => false, 'models' => [], 'error' => 'ยังไม่ได้ตั้งค่า Gemini API Key'];
+            }
+            $use_key = $keys[0];
         }
 
-        $url = 'https://generativelanguage.googleapis.com/v1beta/models?key=' . urlencode($keys[0]);
+        $url = 'https://generativelanguage.googleapis.com/v1beta/models?key=' . urlencode($use_key);
         $ch = curl_init($url);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 3);

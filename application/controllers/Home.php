@@ -564,7 +564,8 @@ class Home extends CI_Controller
      */
     public function fetch_gemini_models()
     {
-        $res = $this->ai_lib->fetch_gemini_models();
+        $key = trim((string)$this->input->post('api_key'));
+        $res = $this->ai_lib->fetch_gemini_models($key !== '' ? $key : null);
         return $this->output
             ->set_content_type('application/json')
             ->set_output(json_encode($res));
@@ -575,8 +576,9 @@ class Home extends CI_Controller
      */
     public function fetch_opencode_models()
     {
-        $url = trim((string)$this->input->get('url'));
-        $res = $this->ai_lib->fetch_opencode_models($url ?: null);
+        $url  = trim((string)$this->input->get_post('url'));
+        $pass = trim((string)$this->input->get_post('password'));
+        $res  = $this->ai_lib->fetch_opencode_models($url ?: null, $pass !== '' ? $pass : null);
         return $this->output
             ->set_content_type('application/json')
             ->set_output(json_encode($res));

@@ -749,7 +749,7 @@
                                             <span class="badge bg-primary ms-1">บันทึกในระบบแล้ว</span>
                                         <?php endif; ?>
                                     </label>
-                                    <input type="password" name="gemini_api_key" class="form-control form-control-dark" placeholder="เว้นว่างไว้ถ้าไม่ต้องการเปลี่ยน Key เดิม">
+                                    <input type="password" name="gemini_api_key" id="adminGeminiApiKey" class="form-control form-control-dark" placeholder="เว้นว่างไว้ถ้าไม่ต้องการเปลี่ยน Key เดิม">
                                 </div>
                                 <?php if (!empty($ai['has_saved_key'])): ?>
                                 <div class="form-check mt-2">
@@ -812,7 +812,7 @@
                                                 <span class="badge bg-primary ms-1">บันทึกแล้ว</span>
                                             <?php endif; ?>
                                         </label>
-                                        <input type="password" name="opencode_password" class="form-control form-control-dark" placeholder="เว้นว่างไว้ถ้าไม่เปลี่ยน">
+                                        <input type="password" name="opencode_password" id="adminOpencodePass" class="form-control form-control-dark" placeholder="เว้นว่างไว้ถ้าไม่เปลี่ยน">
                                         <?php if (!empty($ai['has_opencode_pass'])): ?>
                                         <div class="form-check mt-1">
                                             <input class="form-check-input" type="checkbox" name="clear_opencode_pass" value="1" id="clearOcPass">
@@ -1109,8 +1109,9 @@ function syncOllamaModels() {
 
 function syncGeminiModels() {
     const btn = $('#btnSyncGemini');
+    const apiKey = $('#adminGeminiApiKey').val() || '';
     btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i>กำลังดึง...');
-    $.get('<?= base_url('home/fetch_gemini_models') ?>', function(res) {
+    $.post('<?= base_url('home/fetch_gemini_models') ?>', { api_key: apiKey }, function(res) {
         btn.prop('disabled', false).html('<i class="fas fa-sync-alt me-1"></i>ดึงโมเดลจาก API Key');
         if (res && res.ok && Array.isArray(res.models) && res.models.length > 0) {
             $('#adminGeminiModelsList').val(res.models.join('\n'));
@@ -1133,8 +1134,9 @@ function syncGeminiModels() {
 function syncOpencodeModels() {
     const btn = $('#btnSyncOpencode');
     const url = $('#adminOpencodeUrl').val() || '';
+    const pass = $('#adminOpencodePass').val() || '';
     btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i>กำลังดึง...');
-    $.get('<?= base_url('home/fetch_opencode_models') ?>', { url: url }, function(res) {
+    $.post('<?= base_url('home/fetch_opencode_models') ?>', { url: url, password: pass }, function(res) {
         btn.prop('disabled', false).html('<i class="fas fa-sync-alt me-1"></i>ดึงโมเดลจาก OpenCode');
         if (res && res.ok && Array.isArray(res.models) && res.models.length > 0) {
             $('#adminOpencodeModelsList').val(res.models.join('\n'));

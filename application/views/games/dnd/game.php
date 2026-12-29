@@ -495,19 +495,23 @@ function renderPlayingPhase(room, isHost) {
     const isPlaying = (room.status === 'playing');
     $('#dndTurnBadgeState').text(isPlaying ? (isMyTurn ? '🟢 ตาของคุณ!' : '⏳ รอ ' + activePlayer) : '🏁 จบเกม');
 
-    let choicesHtml = '';
-    if (isPlaying && Array.isArray(room.choices)) {
-        room.choices.forEach(c => {
-            choicesHtml += `
-            <div class="col-12 col-md-6">
-                <button type="button" class="choice-btn" ${(!isMyTurn || isTurnSubmitting) ? 'disabled' : ''} onclick="playDndTurn(${JSON.stringify(c)})">
-                    <span>${escapeHtml(c)}</span>
-                    <i class="fas fa-dice-d20 text-warning"></i>
-                </button>
-            </div>`;
-        });
+    const choicesKey = JSON.stringify([room.choices || [], isPlaying, isMyTurn, isTurnSubmitting]);
+    if (window.lastDndChoicesKey !== choicesKey) {
+        window.lastDndChoicesKey = choicesKey;
+        let choicesHtml = '';
+        if (isPlaying && Array.isArray(room.choices)) {
+            room.choices.forEach(c => {
+                choicesHtml += `
+                <div class="col-12 col-md-6">
+                    <button type="button" class="choice-btn" ${(!isMyTurn || isTurnSubmitting) ? 'disabled' : ''} onclick="playDndTurn(${JSON.stringify(c)})">
+                        <span>${escapeHtml(c)}</span>
+                        <i class="fas fa-dice-d20 text-warning"></i>
+                    </button>
+                </div>`;
+            });
+        }
+        $('#dndChoicesArea').html(choicesHtml);
     }
-    $('#dndChoicesArea').html(choicesHtml);
     $('#dndCustomActionWrap').toggleClass('d-none', !isPlaying);
     $('#dndCustomInput, #btnSubmitCustom').prop('disabled', !isMyTurn || isTurnSubmitting);
 
