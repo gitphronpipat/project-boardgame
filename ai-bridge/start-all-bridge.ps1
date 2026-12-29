@@ -1,6 +1,7 @@
 param(
     [int]$OpenCodePort = 4096,
     [int]$OllamaPort = 11434,
+    [int]$OllamaProxyPort = 11435,
     [string]$Password = "",
     [string]$FirebaseUrl = "https://boardgame-4gr-default-rtdb.asia-southeast1.firebasedatabase.app/settings/ai.json"
 )
@@ -45,19 +46,21 @@ if (-not $opencodeBin) {
     exit 1
 }
 
-$cloudflaredBin = Find-Binary -Names @("cloudflared") -Candidates @(
-    "C:\Program Files (x86)\cloudflared\cloudflared.exe",
-    "C:\Program Files\cloudflared\cloudflared.exe"
-)
-if (-not $cloudflaredBin) {
-    Write-Host "[ERROR] cloudflared.exe not found on this machine." -ForegroundColor Red
+$sshBin = Find-Binary -Names @("ssh") -Candidates @("C:\Windows\System32\OpenSSH\ssh.exe")
+if (-not $sshBin) {
+    Write-Host "[ERROR] OpenSSH (ssh.exe) not found on this machine." -ForegroundColor Red
+    exit 1
+}
+
+$nodeBin = Find-Binary -Names @("node") -Candidates @("C:\Program Files\nodejs\node.exe")
+if (-not $nodeBin) {
+    Write-Host "[ERROR] node.exe not found on this machine." -ForegroundColor Red
     exit 1
 }
 
 if (Test-PortOpen -HostName "127.0.0.1" -Port $OpenCodePort) {
     Write-Host "[WARNING] Port $OpenCodePort is already in use!" -ForegroundColor Yellow
-    Write-Host "Please close any existing start-opencode.bat / start-ollama-tunnel.bat windows first," -ForegroundColor Yellow
-    Write-Host "then run start-all-bridge.bat again so the password syncs cleanly to Firebase." -ForegroundColor Yellow
+    Write-Host "Please close any existing OpenCode/Bridge windows first, then re-run start-all-bridge.bat." -ForegroundColor Yellow
     exit 1
 }
 
@@ -74,6 +77,7 @@ $env:OPENCODE_SERVER_PASSWORD = $Password
 
 $sandboxDir = Join-Path $PSScriptRoot "sandbox"
 $logsDir = Join-Path $PSScriptRoot "logs"
+$proxyScript = Join-Path $PSScriptRoot "ollama-proxy.js"
 if (-not (Test-Path $sandboxDir)) { New-Item -ItemType Directory -Path $sandboxDir -Force | Out-Null }
 if (-not (Test-Path $logsDir)) { New-Item -ItemType Directory -Path $logsDir -Force | Out-Null }
 
@@ -81,14 +85,12 @@ $startedProcs = @()
 
 try {
     Write-Host "============================================================" -ForegroundColor Cyan
-    Write-Host " Starting 1-Click AI Bridge (OpenCode + Ollama Tunnels)" -ForegroundColor Cyan
+    Write-Host " Starting 1-Click AI Bridge (OpenCode + Ollama via SSH)" -ForegroundColor Cyan
     Write-Host "============================================================" -ForegroundColor Cyan
 
     # 1. Start OpenCode Server
-    Write-Host "[1/4] Starting OpenCode Server on 127.0.0.1:$OpenCodePort ..." -ForegroundColor Gray
-    $ocOut = Join-Path $logsDir "opencode.out.log"
-    $ocErr = Join-Path $logsDir "opencode.err.log"
-    $ocProc = Start-Process -FilePath $opencodeBin -ArgumentList @("serve", "--port", "$OpenCodePort", "--hostname", "127.0.0.1") -WorkingDirectory $sandboxDir -NoNewWindow -PassThru -RedirectStandardOutput $ocOut -RedirectStandardError $ocErr
+    Write-Host "[1/5] Starting OpenCode Server on 127.0.0.1:$OpenCodePort ..." -ForegroundColor Gray
+    $ocProc = Start-Process -FilePath $opencodeBin -ArgumentList @("serve", "--port", "$OpenCodePort", "--hostname", "127.0.0.1") -WorkingDirectory $sandboxDir -NoNewWindow -PassThru -RedirectStandardOutput (Join-Path $logsDir "opencode.out.log") -RedirectStandardError (Join-Path $logsDir "opencode.err.log")
     $startedProcs += $ocProc
 
     $authHdr = @{ Authorization = "Basic " + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("opencode:$Password")) }
@@ -105,67 +107,75 @@ try {
     }
     Write-Host "      OpenCode ready (v$($info.version))" -ForegroundColor Green
 
-    # 2. Start Cloudflare Tunnels
-    Write-Host "[2/4] Starting Cloudflare Tunnels (Ollama + OpenCode) ..." -ForegroundColor Gray
-    $olTunnelProc = Start-Process -FilePath $cloudflaredBin -ArgumentList @("tunnel", "--url", "http://localhost:$OllamaPort", "--http-host-header", "localhost", "--metrics", "127.0.0.1:20245") -NoNewWindow -PassThru -RedirectStandardOutput (Join-Path $logsDir "tunnel-ollama.out.log") -RedirectStandardError (Join-Path $logsDir "tunnel-ollama.err.log")
+    # 2. Start Ollama Host-Header Proxy
+    Write-Host "[2/5] Starting Ollama Host-Header Proxy on 127.0.0.1:$OllamaProxyPort ..." -ForegroundColor Gray
+    $env:PROXY_PORT = "$OllamaProxyPort"
+    $env:OLLAMA_PORT = "$OllamaPort"
+    $pxProc = Start-Process -FilePath $nodeBin -ArgumentList @($proxyScript) -NoNewWindow -PassThru -RedirectStandardOutput (Join-Path $logsDir "ollama-proxy.out.log") -RedirectStandardError (Join-Path $logsDir "ollama-proxy.err.log")
+    $startedProcs += $pxProc
+
+    # 3. Start localhost.run SSH Tunnels
+    Write-Host "[3/5] Starting localhost.run SSH Tunnels (Ollama + OpenCode) ..." -ForegroundColor Gray
+    $olLog = Join-Path $logsDir "lhr-ollama.out.log"
+    $ocLog = Join-Path $logsDir "lhr-opencode.out.log"
+    Remove-Item $olLog, $ocLog -ErrorAction SilentlyContinue
+
+    $olTunnelProc = Start-Process -FilePath $sshBin -ArgumentList @("-T", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=NUL", "-o", "ServerAliveInterval=30", "-R", "80:127.0.0.1:$OllamaProxyPort", "nokey@localhost.run") -NoNewWindow -PassThru -RedirectStandardOutput $olLog -RedirectStandardError (Join-Path $logsDir "lhr-ollama.err.log")
     $startedProcs += $olTunnelProc
 
-    $ocTunnelProc = Start-Process -FilePath $cloudflaredBin -ArgumentList @("tunnel", "--url", "http://127.0.0.1:$OpenCodePort", "--http-host-header", "127.0.0.1", "--metrics", "127.0.0.1:20246") -NoNewWindow -PassThru -RedirectStandardOutput (Join-Path $logsDir "tunnel-opencode.out.log") -RedirectStandardError (Join-Path $logsDir "tunnel-opencode.err.log")
+    $ocTunnelProc = Start-Process -FilePath $sshBin -ArgumentList @("-T", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=NUL", "-o", "ServerAliveInterval=30", "-R", "80:127.0.0.1:$OpenCodePort", "nokey@localhost.run") -NoNewWindow -PassThru -RedirectStandardOutput $ocLog -RedirectStandardError (Join-Path $logsDir "lhr-opencode.err.log")
     $startedProcs += $ocTunnelProc
 
-    $ollamaHost = ""
-    $opencodeHost = ""
-    for ($i = 0; $i -lt 50; $i++) {
+    $ollamaPublicUrl = ""
+    $opencodePublicUrl = ""
+    for ($i = 0; $i -lt 40; $i++) {
         Start-Sleep -Milliseconds 500
-        if (-not $ollamaHost) {
-            try {
-                $qt1 = Invoke-RestMethod "http://127.0.0.1:20245/quicktunnel" -TimeoutSec 2
-                if ($qt1.hostname) { $ollamaHost = $qt1.hostname }
-            } catch {}
+        if (-not $ollamaPublicUrl -and (Test-Path $olLog)) {
+            $txt = Get-Content $olLog -Raw -ErrorAction SilentlyContinue
+            if ($txt -match '(https://[a-z0-9]+\.lhr\.life)') { $ollamaPublicUrl = $Matches[1] }
         }
-        if (-not $opencodeHost) {
-            try {
-                $qt2 = Invoke-RestMethod "http://127.0.0.1:20246/quicktunnel" -TimeoutSec 2
-                if ($qt2.hostname) { $opencodeHost = $qt2.hostname }
-            } catch {}
+        if (-not $opencodePublicUrl -and (Test-Path $ocLog)) {
+            $txt2 = Get-Content $ocLog -Raw -ErrorAction SilentlyContinue
+            if ($txt2 -match '(https://[a-z0-9]+\.lhr\.life)') { $opencodePublicUrl = $Matches[1] }
         }
-        if ($ollamaHost -and $opencodeHost) { break }
+        if ($ollamaPublicUrl -and $opencodePublicUrl) { break }
     }
-    if (-not $ollamaHost -or -not $opencodeHost) {
-        throw "Failed to obtain Cloudflare Quick Tunnel hostnames within 25s."
+    if (-not $ollamaPublicUrl -or -not $opencodePublicUrl) {
+        throw "Failed to obtain localhost.run URLs within 20s."
     }
-
-    $ollamaPublicUrl = "https://$ollamaHost"
-    $opencodePublicUrl = "https://$opencodeHost"
     Write-Host "      Ollama Tunnel  : $ollamaPublicUrl" -ForegroundColor Green
     Write-Host "      OpenCode Tunnel: $opencodePublicUrl" -ForegroundColor Green
 
-    # 3. Fetch live models
-    Write-Host "[3/4] Fetching live models from Ollama & OpenCode ..." -ForegroundColor Gray
+    # 4. Fetch live models & verify HTTP 200
+    Write-Host "[4/5] Verifying HTTP 200 & fetching models ..." -ForegroundColor Gray
     $ollamaModels = @()
     try {
-        $olTags = Invoke-RestMethod "http://127.0.0.1:$OllamaPort/api/tags" -TimeoutSec 4
+        $olTags = Invoke-RestMethod "$ollamaPublicUrl/api/tags" -TimeoutSec 10
         $ollamaModels = @($olTags.models | ForEach-Object { $_.name } | Where-Object { $_ })
+        Write-Host "      Ollama HTTP 200 OK ($($ollamaModels.Count) models)" -ForegroundColor Green
     } catch {
-        Write-Host "      [WARN] Local Ollama not reachable on port $OllamaPort, using default list." -ForegroundColor Yellow
+        Write-Host "      [WARN] Ollama tunnel check failed: $($_.Exception.Message)" -ForegroundColor Yellow
     }
     if ($ollamaModels.Count -eq 0) {
-        $ollamaModels = @("gemma3:4b", "qwen3:4b", "qwen2.5:3b")
+        $ollamaModels = @("qwen3:4b", "gemma3:4b", "qwen2.5:3b")
     }
-    $defaultOllamaModel = if ($ollamaModels -contains "gemma3:4b") { "gemma3:4b" } elseif ($ollamaModels -contains "qwen3:4b") { "qwen3:4b" } else { $ollamaModels[0] }
+    $defaultOllamaModel = if ($ollamaModels -contains "qwen3:4b") { "qwen3:4b" } elseif ($ollamaModels -contains "gemma3:4b") { "gemma3:4b" } else { $ollamaModels[0] }
 
     $opencodeModels = @()
     try {
-        $ocList = Invoke-RestMethod "http://127.0.0.1:$OpenCodePort/api/model" -Headers $authHdr -TimeoutSec 5
+        $ocList = Invoke-RestMethod "$opencodePublicUrl/api/model" -Headers $authHdr -TimeoutSec 10
         $opencodeModels = @($ocList.data | Where-Object { $_.providerID -eq "opencode" } | ForEach-Object { "$($_.providerID)/$($_.modelID)" })
-    } catch {}
+        Write-Host "      OpenCode HTTP 200 OK ($($opencodeModels.Count) free models)" -ForegroundColor Green
+    } catch {
+        Write-Host "      [WARN] OpenCode tunnel check failed: $($_.Exception.Message)" -ForegroundColor Yellow
+    }
     if ($opencodeModels.Count -eq 0) {
         $opencodeModels = @("opencode/deepseek-v4.1-flash-free", "opencode/big-pickle", "opencode/mimo-v2.6-flash-free")
     }
     $defaultOpenCodeModel = if ($opencodeModels -contains "opencode/deepseek-v4.1-flash-free") { "opencode/deepseek-v4.1-flash-free" } else { $opencodeModels[0] }
 
-    # 4. Sync to Firebase settings/ai
-    Write-Host "[4/4] Syncing settings to Firebase RTDB ..." -ForegroundColor Gray
+    # 5. Sync to Firebase settings/ai
+    Write-Host "[5/5] Syncing settings to Firebase RTDB ..." -ForegroundColor Gray
     $now = [int][double]::Parse((Get-Date -UFormat %s))
     $patchObj = @{
         provider          = "opencode"
